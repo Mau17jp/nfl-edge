@@ -1,0 +1,28 @@
+name: Recalibrar proyecciones de jugadores (mensual)
+
+# Repite el backtest walk-forward de jugadores y guarda data/models/props_backtest.json. Tarda ~10 min.
+on:
+  schedule:
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  calibrar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - uses: actions/cache@v4
+        with: { path: data/cache, key: "datos-${{ github.run_id }}", restore-keys: "datos-" }
+      - run: python -m nfledge.calibrate
+      - run: |
+          git config user.name "zona-edge-bot"
+          git config user.email "zona-edge-bot@users.noreply.github.com"
+          git add data/models/
+          git diff --staged --quiet || (git commit -m "Recalibra backtest de props [skip ci]" && git push)

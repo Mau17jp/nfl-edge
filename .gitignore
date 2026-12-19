@@ -1,0 +1,12 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+data/cache/
+.DS_Store
+web/data/
+data/out/
+data/zona_edge.sqlite
+data/manual_odds.csv
+.claude/

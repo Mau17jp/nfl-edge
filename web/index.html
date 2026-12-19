@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0E13">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Zona Edge">
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="stylesheet" href="style.css">
+<title>Zona Edge · Análisis NFL</title>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <a class="brand" href="#/" aria-label="Inicio">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="8" fill="#131B25" stroke="#243142"/><rect x="7" y="17" width="4.5" height="8" rx="1.6" fill="#C6F432"/><rect x="13.7" y="12" width="4.5" height="13" rx="1.6" fill="#C6F432"/><rect x="20.5" y="6.5" width="4.5" height="18.5" rx="1.6" fill="#C6F432"/></svg>
+      <span>Zona<b>Edge</b></span>
+    </a>
+    <div class="top-actions">
+      <select id="weekSel" aria-label="Semana"></select>
+      <button id="freshBtn" class="chip fresh" aria-label="Frescura de los datos"><span class="dot"></span><span id="freshTxt">…</span></button>
+    </div>
+  </header>
+  <main id="view" tabindex="-1"></main>
+  <nav class="tabbar" id="nav">
+    <a href="#/" data-r="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Inicio</span></a>
+    <a href="#/props" data-r="props"><svg viewBox="0 0 24 24"><path d="M5 20V10m7 10V4m7 16v-7"/></svg><span>Props</span></a>
+    <a href="#/picks" data-r="picks"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Picks</span></a>
+    <a href="#/parlay" data-r="parlay"><svg viewBox="0 0 24 24"><path d="M4 7h10M4 12h16M4 17h10"/><circle cx="18" cy="7" r="2"/><circle cx="18" cy="17" r="2"/></svg><span>Parlay</span></a>
+    <a href="#/sim" data-r="sim"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="18" r="2" fill="currentColor"/></svg><span>Escenarios</span></a>
+    <a href="#/perf" data-r="perf"><svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 3 8-9"/><path d="M3 21h18"/></svg><span>Rendimiento</span></a>
+    <a href="#/help" data-r="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg><span>Guía</span></a>
+  </nav>
+</div>
+<div id="sheet" class="sheet" hidden><div class="sheet-bg"></div><div class="sheet-body" role="dialog" aria-modal="true"><button class="sheet-x" aria-label="Cerrar">×</button><div id="sheetContent"></div></div></div>
+<div id="toast" class="toast" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

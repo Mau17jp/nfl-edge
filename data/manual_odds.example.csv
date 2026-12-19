@@ -1,0 +1,3 @@
+game_id,player,stat,side,line,odds
+# Ejemplo (borra el # para usarlo): 2026_15_CHI_BUF,Josh Allen,pass_yds,over,245.5,-115
+# stat: pass_yds pass_att cmp pass_td int rush_yds rush_att rec rec_yds tgt any_td   |   side: over / under

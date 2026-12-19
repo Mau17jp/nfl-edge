@@ -1,0 +1,78 @@
+name: Actualizar análisis y publicar la app
+
+# Se ejecuta solo: todos los días y con más frecuencia de jueves a domingo (reportes de lesiones y alineaciones).
+# También puedes lanzarlo a mano: pestaña "Actions" → "Actualizar análisis" → "Run workflow".
+on:
+  schedule:
+    - cron: "0 11 * * *"           # diario, 11:00 UTC (6-7 a. m. hora de México/EE. UU. Este)
+    - cron: "30 21 * * 3-6"        # miércoles a sábado, tras los reportes de lesiones
+    - cron: "0 15,17 * * 0"        # domingo, antes de los partidos de la tarde
+    - cron: "30 23 * * 1"          # lunes, antes del Monday Night
+  workflow_dispatch:
+    inputs:
+      weather_backfill:
+        description: "Llamadas de clima histórico a descargar (0 = ninguna; sube poco a poco)"
+        default: "0"
+
+permissions:
+  contents: write                   # guarda el registro de predicciones (ledger) en el repositorio
+  pages: write
+  id-token: write
+
+concurrency:
+  group: zona-edge
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Caché de datos descargados (nflverse y clima)
+        uses: actions/cache@v4
+        with:
+          path: data/cache
+          key: datos-${{ github.run_id }}
+          restore-keys: datos-
+
+      - name: Pruebas automáticas
+        run: python -m pytest -q
+
+      - name: Actualizar datos, modelos, simulaciones y picks
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}            # opcional; si no existe, se usan las líneas de nflverse
+          ODDS_MONTHLY_BUDGET: ${{ vars.ODDS_MONTHLY_BUDGET || '400' }}
+          ODDS_BOOKMAKERS: ${{ vars.ODDS_BOOKMAKERS || '' }}
+          N_SIMS: "20000"
+        run: python -m nfledge.pipeline --wx-backfill ${{ github.event.inputs.weather_backfill || '0' }}
+
+      - name: Guardar el registro de predicciones (solo se añade)
+        run: |
+          git config user.name "zona-edge-bot"
+          git config user.email "zona-edge-bot@users.noreply.github.com"
+          git add ledger/ data/models/ || true
+          git diff --staged --quiet || (git commit -m "Actualiza ledger y modelos [skip ci]" && git push)
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
