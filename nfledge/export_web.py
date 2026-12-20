@@ -18,6 +18,7 @@ from . import simulate as SIM
 from . import props_model as PM
 from . import game_predict as GP
 from . import odds_fetch as OF
+from . import recalibrate as RC
 
 STATS_BY_POS = {
     "QB": ["pass_yds", "pass_att", "cmp", "pass_td", "int", "rush_yds", "rush_att", "any_td"],
@@ -264,10 +265,17 @@ def sim_matrix(sim: dict, players_h: list[dict], players_a: list[dict], n_store:
     return keys, mat, meta
 
 
-def run_scenarios(rng, ti: dict, mu_m: float, mu_t: float, resid, consts, players_h, players_a, n: int = 5000) -> list[dict]:
+def run_scenarios(rng, ti: dict, mu_m: float, mu_t: float, resid, consts, players_h, players_a, n: int = 5000,
+                  recal: dict | None = None) -> list[dict]:
     """Escenarios 'jugador X fuera / X juega'. Solo redistribuye volumen entre compañeros (el marcador esperado NO cambia
     salvo que el usuario lo ajuste a mano en la app: no hay datos para validar cuánto vale cada ausencia)."""
-    base = SIM.simulate_game(np.random.default_rng(5), n, ti["home"], ti["away"], mu_m, mu_t, resid, consts)
+    def simulate(inputs):
+        s = SIM.simulate_game(np.random.default_rng(5), n, inputs["home"], inputs["away"], mu_m, mu_t, resid, consts)
+        for side_ in ("home", "away"):
+            RC.apply_to_side(s[side_], inputs[side_].players, recal or {}, np.random.default_rng(7))
+        return s
+
+    base = simulate(ti)
     out = []
     for side in ("home", "away"):
         T_ = ti[side]
@@ -281,7 +289,7 @@ def run_scenarios(rng, ti: dict, mu_m: float, mu_t: float, resid, consts, player
                 T2 = copy.deepcopy(T_)
                 T2.players.loc[T2.players["pid"] == r.pid, "p_active"] = pval
                 ti2 = dict(ti); ti2[side] = T2
-                sc = SIM.simulate_game(np.random.default_rng(5), n, ti2["home"], ti2["away"], mu_m, mu_t, resid, consts)
+                sc = simulate(ti2)
                 effects = []
                 for p in T2.players.itertuples():
                     if p.pid == r.pid or p.p_active <= 0.05:
@@ -304,7 +312,7 @@ def run_scenarios(rng, ti: dict, mu_m: float, mu_t: float, resid, consts, player
 
 
 # ----------------------------------------------------------------------------- picks con líneas
-def props_picks_for_game(gid: str, matchup: str, players: list[dict], lines: list[dict]) -> list[dict]:
+def props_picks_for_game(gid: str, matchup: str, players: list[dict], lines: list[dict], cal: dict | None = None) -> list[dict]:
     by_norm = {OF.norm_name(p["name"]): p for p in players}
     picks = []
     for L in lines:
@@ -318,7 +326,8 @@ def props_picks_for_game(gid: str, matchup: str, players: list[dict], lines: lis
             pnv = None
             if L.get("p_over_novig") is not None:
                 pnv = L["p_over_novig"] if side == "over" else 1 - L["p_over_novig"]
-            s = PK.evaluate_prop(dist, L["stat"], L["line"], side, info["dec"], conf, pnv)
+            anchor = p.get("anchor", {}).get(L["stat"], L["line"])      # una línea de casa también es de mercado
+            s = PK.evaluate_prop(dist, L["stat"], L["line"], side, info["dec"], conf, pnv, anchor=anchor, cal=cal)
             picks.append({"game_id": gid, "matchup": matchup, "market": "prop", "player": p["name"], "pid": p["pid"], "team": p["team"],
                           "stat": L["stat"], "stat_label": RK.LABEL_STAT[L["stat"]], "side": side, "line": L["line"],
                           "book": info["book"], "odds_american": info["odds"], "odds_dec": info["dec"], "p_model": s["p_win"], "p_push": s["p_push"],

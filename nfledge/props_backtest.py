@@ -41,8 +41,16 @@ def _sim_arr(sim_side: dict, pid: str, stat: str):
     return sim_side.get(f"{pid}|{stat}")
 
 
+def _over_at(arr, line: float, suffix: str) -> dict:
+    a = np.rint(arr)
+    return {f"p_over{suffix}": float((a > line).mean()), f"p_push{suffix}": float((a == line).mean())}
+
+
 def run(ctx, g, effects, pg_hist_feat, pg_raw, pri, tv_hist, weeks: list[tuple[int, int]], n_sims: int = 3000,
-        consts: dict | None = None, table: dict | None = None, seed: int = 11, verbose: bool = True) -> pd.DataFrame:
+        consts: dict | None = None, table: dict | None = None, seed: int = 11, verbose: bool = True,
+        lines: dict | None = None, recal: dict | None = None) -> pd.DataFrame:
+    """lines: {(game_id, pid, stat): línea} → añade P(más) del modelo en esa línea, sin y con la corrección `recal`."""
+    from . import recalibrate as RC
     table = table or INJ.load_table()
     resid = None
     rows = []
@@ -112,6 +120,14 @@ def run(ctx, g, effects, pg_hist_feat, pg_raw, pri, tv_hist, weeks: list[tuple[i
                                "q90": q[3], "q05": q[4], "q95": q[5], "p_active": pr.p_active,
                                "base_ewma": float(b.get(bcol)) if bcol and pd.notna(b.get(bcol)) else np.nan,
                                "g_eff": float(b.get("g_eff", 0)), "cv_hist": np.nan}
+                        line = (lines or {}).get((gid, pr.pid, stat))
+                        if line is not None:
+                            row["line"] = float(line)
+                            row.update(_over_at(arr, line, ""))
+                            bn_, thr_ = ROLE_MIN[stat]
+                            ginv = RC.pit_map(recal or {}, stat, mean)
+                            fixed = RC.remap(arr.astype(float), ginv, np.random.default_rng(7)) if ginv is not None else arr
+                            row.update(_over_at(fixed, line, "_cal"))
                         rows.append(row)
         if verbose:
             print(f"  {season} semana {week}: {len(rows)} filas acumuladas")

@@ -61,6 +61,11 @@ Si algo falla verás una ❌ en *Actions* (y la app mostrará un aviso naranja c
 * Las **alertas** avisan si el edge es menor que el error del modelo, si la confianza es baja o si la probabilidad es sospechosamente extrema.
 
 ### Dónde conseguir líneas de props
+**Las líneas de DraftKings ya vienen escritas** en *Props* y en cada partido (vienen del feed público de ESPN, con la línea de apertura).
+Solo falta el momio: escríbelo y verás EV y clasificación. Sin momio solo se muestra la probabilidad. Si tu casa tiene otra línea, cámbiala.
+El feed es no oficial: puede atrasarse o dejar de funcionar, así que confirma la línea en tu casa antes de apostar.
+
+Otras formas:
 1. **A mano (gratis, siempre disponible):** en *Props* o en el partido, escribe la línea y cuota que ves en tu casa. Se guarda en tu iPhone.
 2. **The Odds API (opcional):** ver §3.
 3. **Archivo manual:** copia `data/manual_odds.example.csv` como `data/manual_odds.csv`, edítalo y sube el cambio.
@@ -86,7 +91,7 @@ la API responderá error (se registra en *Guía → Limitaciones*) y seguirás u
 
 ## 4. Mantenimiento
 
-* **Actualizar la app/código:** reemplaza archivos en el repositorio (GitHub Desktop → *Commit* → *Push*). El workflow corre solo.
+* **Actualizar la app/código:** reemplaza archivos en el repositorio (GitHub Desktop → *Fetch/Pull origin* → *Commit* → *Push*). Los cambios se aplican en la siguiente ejecución programada; para verlos ya, usa *Run workflow*.
 * **Forzar una actualización:** *Actions → Actualizar análisis → Run workflow*.
 * **Recalibrar proyecciones de jugadores:** automático el día 1 de cada mes (*Recalibrar…*), o a mano en *Actions*.
 * **Ver el historial real:** archivo `ledger/predictions.csv` (ábrelo con Excel). Cada fila lleva fecha/hora de emisión y versión del modelo. Nunca se reescribe.

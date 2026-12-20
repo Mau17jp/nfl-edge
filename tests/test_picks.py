@@ -88,3 +88,17 @@ def test_cap_if_unproven():
 def test_extreme_probability_is_capped_to_watch():
     r = RK.recommend(p_win=0.93, p_lo=0.88, ev=0.7, ev_lo=0.6, edge=0.4, margin_err=0.05, conf=85)
     assert r["tier"] == "VIGILAR" and any("extrema" in a for a in r["alertas"])
+
+
+def test_anchored_probability_is_tempered_and_keeps_shape():
+    import numpy as np
+    from nfledge import picks as P
+    d = P.make_dist(np.random.default_rng(1).normal(60, 20, 50_000).clip(0), "rec_yds")
+    cal = {"a": -0.1, "b": 0.2}
+    raw = P.over_push(d, 45.5)[0]
+    adj = P.anchored_over(d, 45.5, 45.5, cal)[0]
+    assert raw > 0.7 and 0.47 < adj < 0.56                                   # en la línea de mercado: muy moderada
+    assert P.anchored_over(d, 25.5, 45.5, cal)[0] > adj + 0.1                # otra línea: conserva la forma
+    s = P.evaluate_prop(d, "rec_yds", 45.5, "over", 1.91, 80, cal=cal)       # sin ancla: no se recomienda
+    assert s["tier"] == "NO BET" or s["tier"] == "EVITAR"
+    assert P.NO_ANCHOR_ALERT in s["alertas"]

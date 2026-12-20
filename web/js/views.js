@@ -192,7 +192,7 @@ function tabJugadores(S, el, g) {
   const teams = [g.away, g.home];
   el.innerHTML = `<div class="row wrap"><div class="seg" id="pfTeam"><button data-v="all" class="${st.team === "all" ? "on" : ""}">Ambos</button>${teams.map(t => `<button data-v="${t}" class="${st.team === t ? "on" : ""}">${t}</button>`).join("")}</div>
     <div class="seg" id="pfPos">${["all", "QB", "RB", "WR", "TE"].map(p => `<button data-v="${p}" class="${st.pos === p ? "on" : ""}">${p === "all" ? "Todos" : p}</button>`).join("")}</div></div>
-  <div class="xs dim mt-s">Proyección = media condicionada a que el jugador juegue (los sportsbooks anulan la apuesta si no juega). Escribe una línea para calcular probabilidades y EV; se guarda en tu iPhone.</div>
+  <div class="xs dim mt-s">Proyección = media condicionada a que el jugador juegue (los sportsbooks anulan la apuesta si no juega). Las líneas de DraftKings ya vienen escritas: agrega el momio para ver el EV; se guarda en tu iPhone.</div>
   <div class="card mt" id="plist"></div>`;
   const draw = () => {
     const list = g.players.filter(p => Object.keys(p.dists).length && !p.backup && (st.team === "all" || p.team === st.team) && (st.pos === "all" || p.pos === st.pos))
@@ -218,12 +218,25 @@ function playerBlock(S, g, p) {
     <div class="right"><button class="btn sm" data-open="${p.pid}">Detalle</button></div>
     <div style="grid-column:1/-1">${stats.map(s => statLine(g, p, s, opened.includes(s))).join("")}</div></div>`;
 }
+// Línea publicada por la casa (DraftKings vía ESPN, o tu archivo). Los momios nunca vienen: los escribes tú.
+const mktLine = (p, stat) => p.lines?.[stat]?.line ?? "";
+function lineTag(p, stat) {
+  const l = p.lines?.[stat];
+  if (!l) return "";
+  const moved = l.open != null && l.open !== l.line ? `<br>abrió ${l.open}` : "";
+  return `<div class="xs volt">${l.book === "DraftKings" ? "DK" : esc(l.book)} ${l.line}${moved}</div>`;
+}
+// Guarda solo lo que escribiste tú: si la línea sigue siendo la de la casa y no hay momios, no se guarda nada.
+function saveLine(key, v, p, stat) {
+  const own = v.line && (v.over || v.under || String(v.line) !== String(mktLine(p, stat)));
+  U.setUserLine(key, own ? v : null);
+}
 function statLine(g, p, stat, open = true) {
   const key = U.lineKey(g.id, p.pid, stat), v = U.userLines()[key] || {};
   const d = p.dists[stat];
   return `<div class="row wrap" ${open ? "" : "hidden"} style="margin-top:6px;gap:8px" data-key="${key}" data-stat="${stat}" data-pid="${p.pid}">
-    <div style="width:104px" class="sm"><b>${U.STAT_SHORT[stat]}</b><div class="xs mut">${qOf(d, .1)}–${qOf(d, .9)} (80%)</div></div>
-    <div class="lineinput"><input type="number" step="0.5" inputmode="decimal" placeholder="línea" data-f="line" value="${v.line ?? ""}" aria-label="Línea ${U.STAT[stat]}"><input type="text" inputmode="decimal" placeholder="Más -110" data-f="over" value="${v.over ?? ""}"><input type="text" inputmode="decimal" placeholder="Menos -110" data-f="under" value="${v.under ?? ""}"></div>
+    <div style="width:104px" class="sm"><b>${U.STAT_SHORT[stat]}</b><div class="xs mut">${qOf(d, .1)}–${qOf(d, .9)} (80%)</div>${lineTag(p, stat)}</div>
+    <div class="lineinput"><input type="number" step="0.5" inputmode="decimal" placeholder="línea" data-f="line" value="${v.line ?? mktLine(p, stat)}" aria-label="Línea ${U.STAT[stat]}"><input type="text" inputmode="decimal" placeholder="Momio Más" data-f="over" value="${v.over ?? ""}"><input type="text" inputmode="decimal" placeholder="Momio Menos" data-f="under" value="${v.under ?? ""}"></div>
     <div class="sp res" data-out></div></div>`;
 }
 function calcStat(S, g, p, stat, v) {
@@ -233,13 +246,13 @@ function calcStat(S, g, p, stat, v) {
   const od = { over: U.parseOdds(v.over || "-110"), under: U.parseOdds(v.under || "-110") };
   let pnv = null;
   if (v.over && v.under && od.over && od.under) pnv = U.twoWayNoVig(od.over, od.under)[0];
-  for (const side of ["over", "under"]) if (od[side]) out.push({ side, ...U.evaluateProp(d, stat, line, side, od[side], conf, S.meta, side === "over" ? pnv : (pnv == null ? null : 1 - pnv)) });
+  for (const side of ["over", "under"]) if (od[side]) out.push({ side, ...U.evaluateProp(d, stat, line, side, od[side], conf, S.meta, side === "over" ? pnv : (pnv == null ? null : 1 - pnv), p.anchor?.[stat] ?? null) });
   return { out, line, conf };
 }
 function renderCalc(S, g, p, stat, v, target) {
   const r = calcStat(S, g, p, stat, v);
   if (!r) { target.innerHTML = ""; return; }
-  target.innerHTML = r.out.map(o => `<div class="c" data-side="${o.side}"><span class="xs mut">${o.side === "over" ? "Más" : "Menos"} ${r.line}</span><b>${pct(o.p)} ${U.lightHTML(o.p)}</b><span class="xs ${o.ev > 0 ? "green" : "red"}">EV ${sgn(o.ev * 100)}%</span><div>${U.tierHTML(o.tier)}</div></div>`).join("");
+  target.innerHTML = r.out.map(o => `<div class="c" data-side="${o.side}"><span class="xs mut">${o.side === "over" ? "Más" : "Menos"} ${r.line}</span><b>${pct(o.p)} ${U.lightHTML(o.p)}</b>${v[o.side] ? `<span class="xs ${o.ev > 0 ? "green" : "red"}">EV ${sgn(o.ev * 100)}%</span><div>${U.tierHTML(o.tier)}</div>` : `<span class="xs dim">escribe el momio</span>`}</div>`).join("");
 }
 function bindPlayerInputs(S, g, root) {
   const pmap = Object.fromEntries(g.players.map(p => [p.pid, p]));
@@ -247,7 +260,7 @@ function bindPlayerInputs(S, g, root) {
     const out = $("[data-out]", row), p = pmap[row.dataset.pid], stat = row.dataset.stat, key = row.dataset.key;
     const read = () => Object.fromEntries($$("input", row).map(i => [i.dataset.f, i.value]));
     renderCalc(S, g, p, stat, read(), out);
-    $$("input", row).forEach(i => i.oninput = () => { const v = read(); U.setUserLine(key, v.line ? v : null); renderCalc(S, g, p, stat, v, out); });
+    $$("input", row).forEach(i => i.oninput = () => { const v = read(); saveLine(key, v, p, stat); renderCalc(S, g, p, stat, v, out); });
     out.onclick = e => { const c = e.target.closest("[data-side]"); if (c) propSheet(S, g, p, stat, c.dataset.side); };
   });
   $$("[data-chip]", root).forEach(b => b.onclick = () => {
@@ -258,18 +271,21 @@ function bindPlayerInputs(S, g, root) {
   $$("[data-open]", root).forEach(b => b.onclick = () => propSheet(S, g, pmap[b.dataset.open], Object.keys(pmap[b.dataset.open].dists)[0]));
 }
 export function propSheet(S, g, p, stat, side = "over") {
-  const key = U.lineKey(g.id, p.pid, stat), v = U.userLines()[key] || {}, line = parseFloat(v.line);
+  const key = U.lineKey(g.id, p.pid, stat), v = U.userLines()[key] || {}, line = parseFloat(v.line ?? mktLine(p, stat));
+  const hasOdds = !!v[side];
   const d = p.dists[stat], cf = p.conf[stat], log = p.log.filter(l => l[stat] != null);
   const stats = Object.keys(p.dists);
   const hits = !isNaN(line) ? log.filter(l => l[stat] > line).length : null;
   const odds = U.parseOdds(side === "over" ? (v.over || "-110") : (v.under || "-110"));
-  const ev = !isNaN(line) ? U.evaluateProp(d, stat, line, side, odds, cf?.score ?? 50, S.meta) : null;
+  const ev = !isNaN(line) ? U.evaluateProp(d, stat, line, side, odds, cf?.score ?? 50, S.meta, null, p.anchor?.[stat] ?? null) : null;
   U.sheet(`<div class="row"><div class="sp"><span class="pos">${p.pos}</span><b style="font-size:18px">${esc(p.name)}</b><div class="sm mut">${esc(p.team)} · ${esc(g.away)} @ ${esc(g.home)}</div></div>${availChip(p)}</div>
   <div class="seg mt" id="pStat">${stats.map(s => `<button data-s="${s}" class="${s === stat ? "on" : ""}">${U.STAT_SHORT[s]}</button>`).join("")}</div>
   <div class="kpis mt"><div class="kpi"><div class="v">${stat === "any_td" ? pct(d.mean, 0) : f1(d.mean)}</div><div class="l">Proyección (media si juega)</div></div><div class="kpi"><div class="v">${qOf(d, .1)}–${qOf(d, .9)}</div><div class="l">Rango 80%</div></div><div class="kpi"><div class="v">${cf ? Math.round(cf.score) : "–"}</div><div class="l">Confidence · ${esc(cf?.nivel || "")}</div></div></div>
-  <div class="mt"><label class="f">Línea (opcional)</label><div class="row"><input id="shLine" type="number" step="0.5" value="${isNaN(line) ? "" : line}" style="max-width:120px"><span class="xs mut">cambia la gráfica y las probabilidades</span></div></div>
+  <div class="mt"><label class="f">Línea y momios</label><div class="lineinput"><input id="shLine" type="number" step="0.5" inputmode="decimal" placeholder="línea" value="${isNaN(line) ? "" : line}"><input id="shOver" type="text" inputmode="decimal" placeholder="Momio Más" value="${esc(v.over ?? "")}"><input id="shUnder" type="text" inputmode="decimal" placeholder="Momio Menos" value="${esc(v.under ?? "")}"></div>${lineTag(p, stat)}</div>
+  <div class="seg mt-s" id="shSide">${[["over", "Más"], ["under", "Menos"]].map(([k, l]) => `<button data-s="${k}" class="${side === k ? "on" : ""}">${l}</button>`).join("")}</div>
   <div id="shChart" class="mt">${C.propChart(d, isNaN(line) ? null : line, side)}</div>
-  ${ev ? `<div class="res mt"><div class="c"><span class="xs mut">${side === "over" ? "Más" : "Menos"} ${line}</span><b>${pct(ev.p)} ${U.lightHTML(ev.p)}</b></div><div class="c"><span class="xs mut">EV</span><b class="${ev.ev > 0 ? "green" : "red"}">${sgn(ev.ev * 100)}%</b></div><div class="c"><span class="xs mut">Pesimista (±${pct(ev.margin, 0)} media)</span><b>${pct(ev.pLo)}</b></div><div class="c">${U.tierHTML(ev.tier)}</div></div>${ev.alerts.map(a => `<div class="note warn mt-s">${esc(a)}</div>`).join("")}
+  ${ev ? `<div class="res mt"><div class="c"><span class="xs mut">${side === "over" ? "Más" : "Menos"} ${line}</span><b>${pct(ev.p)} ${U.lightHTML(ev.p)}</b></div><div class="c"><span class="xs mut">EV</span>${hasOdds ? `<b class="${ev.ev > 0 ? "green" : "red"}">${sgn(ev.ev * 100)}%</b>` : `<b class="dim">–</b><span class="xs dim">escribe el momio</span>`}</div><div class="c"><span class="xs mut">Pesimista (±${pct(ev.margin, 0)} media)</span><b>${pct(ev.pLo)}</b></div>${hasOdds ? `<div class="c">${U.tierHTML(ev.tier)}</div>` : ""}</div>${hasOdds ? ev.alerts.map(a => `<div class="note warn mt-s">${esc(a)}</div>`).join("") : ""}
+  ${ev.anchored ? `<div class="xs mut mt-s">Probabilidad moderada con la línea de mercado (${p.anchor[stat]}). El modelo sin moderar decía ${pct(ev.pRaw)}; en partidos pasados eso exageraba.</div>` : ""}
   <div class="row mt-s"><button class="btn primary sm" id="shLeg">＋ Agregar al parlay</button></div>` : ""}
   ${section(`Últimos ${log.length} partidos`, !isNaN(line) && hits != null ? `${hits}/${log.length} superaron ${line}` : "")}
   <div>${C.lastGames(log, stat, isNaN(line) ? null : line)}</div>
@@ -277,7 +293,9 @@ export function propSheet(S, g, p, stat, side = "over") {
   ${cf ? C.hbars(Object.entries(cf.c).map(([k, val]) => ({ label: k.replace("_", " "), value: (val ?? .4) * 100, help: S.meta.component_help[k], text: val == null ? "n/d" : Math.round(val * 100) })) ) + (cf.faltantes?.length ? `<div class="xs mut">Sin dato: ${cf.faltantes.join(", ")} (cuenta como 40).</div>` : "") : ""}
   <div class="xs dim mt">Disponibilidad: ${esc(p.avail_src)}. Uso: ${pct(p.tgt_share, 0)} de los targets · ${pct(p.car_share, 0)} de los acarreos. Partidos efectivos de historial: ${f1(p.g_eff)}.</div>`);
   $$("#pStat button").forEach(b => b.onclick = () => propSheet(S, g, p, b.dataset.s, side));
-  $("#shLine")?.addEventListener("change", e => { const nv = { ...(U.userLines()[key] || {}), line: e.target.value }; U.setUserLine(key, e.target.value ? nv : null); propSheet(S, g, p, stat, side); });
+  ["#shLine", "#shOver", "#shUnder"].forEach(sel => $(sel)?.addEventListener("change", () => {
+    saveLine(key, { line: $("#shLine").value, over: $("#shOver").value, under: $("#shUnder").value }, p, stat); propSheet(S, g, p, stat, side); }));
+  $$("#shSide button").forEach(b => b.onclick = () => propSheet(S, g, p, stat, b.dataset.s));
   $("#shLeg")?.addEventListener("click", () => { addLeg({ gid: g.id, matchup: `${g.away} @ ${g.home}`, type: "prop", pid: p.pid, stat, side, line, odds, label: `${p.name} ${side === "over" ? "Más" : "Menos"} ${line} ${U.STAT_SHORT[stat]}` }); U.closeSheet(); });
 }
 
@@ -351,11 +369,11 @@ export async function props(S, el) {
   if (!games.length) { el.innerHTML = `<div class="hero"><h1>Props de jugadores</h1></div>` + emptyState("Sin proyecciones de jugadores", "Se generan para los partidos pendientes de la semana actual."); return; }
   const st = S.pp || (S.pp = { stat: "rec_yds", game: "all", q: "" });
   const stats = ["rec_yds", "rec", "tgt", "rush_yds", "rush_att", "pass_yds", "pass_att", "cmp", "pass_td", "any_td"];
-  el.innerHTML = `<div class="hero"><h1>Props de jugadores</h1><div class="mut sm">Proyección y distribución completa de cada jugador. Escribe la línea que te ofrece tu casa y se calcula al instante.</div></div>
+  el.innerHTML = `<div class="hero"><h1>Props de jugadores</h1><div class="mut sm">Las líneas de DraftKings vienen escritas; cámbialas si tu casa ofrece otra. Escribe el momio para ver el EV.</div></div>
   <div class="card"><div class="row wrap"><select id="ppStat" style="max-width:190px">${stats.map(s => `<option value="${s}" ${s === st.stat ? "selected" : ""}>${U.STAT[s]}</option>`).join("")}</select>
   <select id="ppGame" style="max-width:190px"><option value="all">Todos los partidos</option>${games.map(g => `<option value="${g.id}" ${g.id === st.game ? "selected" : ""}>${g.away} @ ${g.home}</option>`).join("")}</select>
   <input id="ppQ" type="search" placeholder="Buscar jugador…" value="${esc(st.q)}" style="max-width:200px"></div></div>
-  <div class="card mt"><div class="tscroll"><table class="tbl" id="ppT"><thead><tr><th>Jugador</th><th class="r">Juega</th><th class="r">Proy.</th><th class="r">Rango 80%</th><th>Línea</th><th>Más / Menos</th><th>Conf.</th></tr></thead><tbody></tbody></table></div></div>`;
+  <div class="card mt"><div class="tscroll"><table class="tbl" id="ppT"><thead><tr><th>Jugador</th><th>Línea</th><th>Momios</th><th>Más / Menos</th><th class="r">Proy.</th><th class="r">Rango 80%</th><th class="r">Juega</th><th>Conf.</th></tr></thead><tbody></tbody></table></div></div>`;
   const body = $("#ppT tbody", el);
   const draw = () => {
     const rows = [];
@@ -364,14 +382,17 @@ export async function props(S, el) {
     body.innerHTML = rows.slice(0, 120).map(({ g, p, d }, i) => {
       const key = U.lineKey(g.id, p.pid, st.stat), v = U.userLines()[key] || {};
       return `<tr data-i="${i}" data-key="${key}"><td class="click"><span class="pos">${p.pos}</span><b>${esc(p.name)}</b><div class="xs mut">${esc(p.team)} ${p.team === g.home ? "vs " + g.away : "@ " + g.home}</div></td>
-      <td class="r num ${p.p_active < .9 ? "orange" : ""}">${Math.round(p.p_active * 100)}%</td><td class="r num"><b>${st.stat === "any_td" ? pct(d.mean, 0) : f1(d.mean, d.mean < 10 ? 1 : 0)}</b></td><td class="r num mut">${qOf(d, .1)}–${qOf(d, .9)}</td>
-      <td><input type="number" step="0.5" inputmode="decimal" data-f="line" value="${v.line ?? ""}" style="width:78px"></td>
-      <td data-out style="min-width:170px"><span class="xs dim">–</span></td><td>${U.confHTML(p.conf[st.stat]?.score ?? 0)}</td></tr>`;
-    }).join("") || `<tr><td colspan="7">${emptyState("Sin resultados")}</td></tr>`;
+      <td><input type="number" step="0.5" inputmode="decimal" data-f="line" value="${v.line ?? mktLine(p, st.stat)}" style="width:70px">${lineTag(p, st.stat)}</td>
+      <td><input type="text" inputmode="decimal" data-f="over" placeholder="Más" value="${esc(v.over ?? "")}" style="width:66px;display:block"><input type="text" inputmode="decimal" data-f="under" placeholder="Menos" value="${esc(v.under ?? "")}" style="width:66px;display:block;margin-top:4px"></td>
+      <td data-out><span class="xs dim">–</span></td>
+      <td class="r num"><b>${st.stat === "any_td" ? pct(d.mean, 0) : f1(d.mean, d.mean < 10 ? 1 : 0)}</b></td><td class="r num mut">${qOf(d, .1)}–${qOf(d, .9)}</td>
+      <td class="r num ${p.p_active < .9 ? "orange" : ""}">${Math.round(p.p_active * 100)}%</td><td>${U.confHTML(p.conf[st.stat]?.score ?? 0)}</td></tr>`;
+    }).join("") || `<tr><td colspan="8">${emptyState("Sin resultados")}</td></tr>`;
     $$("tr[data-key]", body).forEach((tr, i) => {
-      const { g, p } = rows[+tr.dataset.i], out = $("[data-out]", tr), inp = $("input", tr);
-      const upd = () => { const old = U.userLines()[tr.dataset.key] || {}; const v = { ...old, line: inp.value }; U.setUserLine(tr.dataset.key, inp.value ? v : null); const r = calcStat(S, g, p, st.stat, v); out.innerHTML = r ? r.out.map(o => `<span class="chip" style="margin-right:4px">${o.side === "over" ? "M" : "m"} ${pct(o.p, 0)} <span class="${o.ev > 0 ? "green" : "red"}">${sgn(o.ev * 100, 0)}%</span></span>`).join("") : `<span class="xs dim">–</span>`; };
-      inp.oninput = upd; upd();
+      const { g, p } = rows[+tr.dataset.i], out = $("[data-out]", tr), inputs = $$("input", tr);
+      const read = () => Object.fromEntries(inputs.map(i => [i.dataset.f, i.value]));
+      const show = () => { const v = read(), r = calcStat(S, g, p, st.stat, v); out.innerHTML = r ? r.out.map(o => `<div class="ou"><b>${o.side === "over" ? "Más" : "Menos"} ${pct(o.p, 0)}</b>${v[o.side] ? `<span class="${o.ev > 0 ? "green" : "red"}">EV ${sgn(o.ev * 100, 0)}%</span>` : ""}</div>`).join("") : `<span class="xs dim">–</span>`; };
+      inputs.forEach(i => i.oninput = () => { saveLine(tr.dataset.key, read(), p, st.stat); show(); }); show();
       $("td.click", tr).onclick = () => propSheet(S, g, p, st.stat);
     });
   };
@@ -391,12 +412,12 @@ export async function picksPage(S, el) {
   games.forEach(g => g.players.forEach(p => Object.keys(p.dists).forEach(stat => {
     const v = L[U.lineKey(g.id, p.pid, stat)]; if (!v || !v.line) return;
     const r = calcStat(S, g, p, stat, v); if (!r) return;
-    r.out.forEach(o => user.push({ game_id: g.id, matchup: `${g.away} @ ${g.home}`, market: "prop", player: p.name, pid: p.pid, stat, stat_label: U.STAT[stat], side: o.side, line: r.line, book: "tu línea", odds_dec: o.oddsDec, odds_american: U.dec2am(o.oddsDec), p_model: o.p, p_push: o.pPush, p_market_novig: o.pNoVig, edge: o.edge, ev: o.ev, ev_lo: o.evLo, fair_american: U.dec2am(Math.max(1.0001, o.fair)), confidence: r.conf, conf_nivel: p.conf[stat].nivel, semaforo: { color: o.light.c }, tier: o.tier, motivo: o.why, alertas: o.alerts, user: true }));
+    r.out.filter(o => v[o.side]).forEach(o => user.push({ game_id: g.id, matchup: `${g.away} @ ${g.home}`, market: "prop", player: p.name, pid: p.pid, stat, stat_label: U.STAT[stat], side: o.side, line: r.line, book: "tu línea", odds_dec: o.oddsDec, odds_american: U.dec2am(o.oddsDec), p_model: o.p, p_push: o.pPush, p_market_novig: o.pNoVig, edge: o.edge, ev: o.ev, ev_lo: o.evLo, fair_american: U.dec2am(Math.max(1.0001, o.fair)), confidence: r.conf, conf_nivel: p.conf[stat].nivel, semaforo: { color: o.light.c }, tier: o.tier, motivo: o.why, alertas: o.alerts, user: true }));
   })));
   const all = [...user, ...base].filter(p => !games.find(g => g.id === p.game_id) || games.find(g => g.id === p.game_id).status === "pendiente");
   const F = S.pk || (S.pk = { mk: "all", tier: "all", sort: "ev", dir: -1, conf: 0, prob: 0, ev: -100 });
-  el.innerHTML = `<div class="hero"><h1>Mejores picks</h1><div class="mut sm">Ordena y filtra. Los picks de props aparecen cuando hay líneas (API o escritas por ti en <a href="#/props" class="volt">Props</a>).${S.meta.excel ? ` <a class="volt" href="${S.meta.excel}" download>⬇ Descargar Excel</a>` : ""}</div></div>
-  <div class="note ${user.length || base.some(p => p.market === "prop") ? "" : "warn"} mb">${user.length || base.some(p => p.market === "prop") ? `Hay ${user.length + base.filter(p => p.market === "prop").length} picks de props con líneas reales.` : `<b>Aún no hay líneas de props.</b> Para ver picks de props: escribe líneas en la pestaña Props, o conecta The Odds API (ver Guía). Mientras tanto, abajo están los mercados de partido con las líneas de consenso.`}</div>
+  el.innerHTML = `<div class="hero"><h1>Mejores picks</h1><div class="mut sm">Ordena y filtra. Los picks de props aparecen cuando escribes el momio (en <a href="#/props" class="volt">Props</a>).${S.meta.excel ? ` <a class="volt" href="${S.meta.excel}" download>⬇ Descargar Excel</a>` : ""}</div></div>
+  <div class="note ${user.length || base.some(p => p.market === "prop") ? "" : "warn"} mb">${user.length || base.some(p => p.market === "prop") ? `Hay ${user.length + base.filter(p => p.market === "prop").length} picks de props con líneas reales.` : `<b>Aún no hay picks de props.</b> En la pestaña Props las líneas de DraftKings ya vienen escritas: agrega el momio y aparecerán aquí. Mientras tanto, abajo están los mercados de partido con las líneas de consenso.`}</div>
   <div class="card"><div class="row wrap">
     <div class="seg" id="fMk">${[["all", "Todos"], ["game", "Partido"], ["prop", "Props"]].map(([k, l]) => `<button data-v="${k}" class="${F.mk === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <div class="seg" id="fTier">${[["all", "Todos"], ["VALOR POSIBLE", "Valor"], ["VIGILAR", "Vigilar"], ["NO BET", "No bet"]].map(([k, l]) => `<button data-v="${k}" class="${F.tier === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
@@ -464,7 +485,17 @@ async function parlayEval(S, legs) {
     if (joint.length) {
       const n = sims.n; let sumPay = 0, noLoss = 0, allWin = 0;
       for (let i = 0; i < n; i++) { let pay = 1, loss = false, win = true; for (const { l, o } of joint) { const v = o[i]; if (v < 0) { loss = true; break; } if (v > 0) pay *= l.odds; else win = false; } if (!loss) { sumPay += pay; noLoss++; if (win) allWin++; } }
-      E *= sumPay / n; Pcash *= noLoss / n; Pwin *= allWin / n;
+      // piernas de jugador: misma moderación que en el resto de la app, conservando la correlación simulada
+      let f = 1;
+      for (const { l } of joint) {
+        if (l.type !== "prop") continue;
+        const pl = game.players.find(x => x.pid === l.pid), anchor = pl?.anchor?.[l.stat], m = marg[l.idx];
+        if (anchor == null || !S.meta.market_cal || !m.w) continue;
+        const [ov, pu] = U.anchoredOver(pl.dists[l.stat], l.line, anchor, S.meta.market_cal), w = l.side === "over" ? ov : 1 - ov - pu;
+        f *= w / m.w; marg[l.idx] = { w, pu };
+      }
+      const pw = Math.min(allWin / n * f, ...joint.map(({ l }) => marg[l.idx].w));
+      E *= sumPay / n * f; Pcash *= noLoss / n; Pwin *= pw;
     }
     for (const l of indep) {   // sin simulación conjunta: marginal independiente
       const p = game.players.find(x => x.pid === l.pid), d = p?.dists?.[l.stat];
@@ -576,5 +607,5 @@ export function sourcesHTML(M) {
   const times = Object.entries(nf).filter(([k]) => !k.startsWith("_")).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${esc((v.at || "").slice(0, 16).replace("T", " "))} UTC</td><td>${v.ok ? "✅" : "⚠ " + esc(v.error || "")}</td></tr>`).join("");
   return `<p>Generado: <b>${esc(M.generated_utc.slice(0, 16).replace("T", " "))} UTC</b> (${U.ago(M.generated_utc)}) · versión del modelo <code>${esc(M.model_version)}</code> · ${M.n_sims.toLocaleString("es")} simulaciones por partido.</p>
   <table class="tbl"><thead><tr><th>Dato nflverse</th><th>Descargado</th><th></th></tr></thead><tbody>${times}</tbody></table>
-  <p class="xs">Clima: Open-Meteo (pronóstico a la hora del kickoff). Titulares: ESPN (feed público). Líneas de casas: The Odds API ${M.sources.the_odds_api.activo ? "(activa)" : "(sin clave: se usan las líneas de consenso de nflverse)"}.${M.sources.the_odds_api.activo ? ` Créditos usados este mes: ${esc(JSON.stringify(M.sources.the_odds_api.uso_mensual))}.` : ""}</p>`;
+  <p class="xs">Clima: Open-Meteo (pronóstico a la hora del kickoff). Titulares y líneas de props (DraftKings): ESPN (feed público no oficial). Líneas de casas: The Odds API ${M.sources.the_odds_api.activo ? "(activa)" : "(sin clave: se usan las líneas de consenso de nflverse)"}.${M.sources.the_odds_api.activo ? ` Créditos usados este mes: ${esc(JSON.stringify(M.sources.the_odds_api.uso_mensual))}.` : ""}</p>`;
 }

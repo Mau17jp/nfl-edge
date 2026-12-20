@@ -250,6 +250,7 @@ def best_and_consensus(props: list[dict]) -> list[dict]:
     """Por (jugador, stat, línea): mejor cuota por lado y cuántas casas lo ofrecen. Si hay ambos lados en la misma casa,
     devuelve la probabilidad sin vig (método de potencia)."""
     from collections import defaultdict
+    props = [p for p in props if str(p.get("odds") or "").strip()]      # sin momio no hay EV: solo sirve como línea
     grp = defaultdict(list)
     for p in props:
         grp[(p["game_id"], p["norm"], p["stat"], p["line"])].append(p)

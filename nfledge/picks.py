@@ -71,23 +71,64 @@ def dist_from_json_selfcheck(dist: dict, lines: list[float]) -> list[list[float]
 
 
 # ----------------------------------------------------------------------------- pick de prop
+NO_ANCHOR_ALERT = "Sin línea de mercado de referencia: la probabilidad no está ajustada (el modelo tiende a exagerar)."
+CAL_UNCERTAINTY = 0.035      # incertidumbre del propio ajuste frente al mercado (±3,5 puntos de probabilidad)
+
+
+M_CLIP = 1.1                 # = logit(0,75): más desacuerdo con el mercado no aumentó el acierto en partidos pasados
+EXTREME = 0.80
+EXTREME_ALERT = ("El modelo discrepa demasiado del mercado. En partidos pasados esos casos acertaron cerca de la mitad: "
+                 "suele faltar un dato (lesión, cambio de rol).")
+
+
+def _logit(p: float) -> float:
+    p = min(max(p, 0.005), 0.995)
+    return float(np.log(p / (1 - p)))
+
+
+def anchored_over(dist: dict, line: float, anchor: float, cal: dict, shift: float = 0.0) -> tuple[float, float]:
+    """(P(más), P(push)) moderadas: en la línea de mercado `anchor`, logit(p) = a + b·logit(modelo); al moverse a otra
+    línea se conserva la forma del modelo. `shift` (incertidumbre del modelo) también se modera con b."""
+    o0, pu0 = over_push(dist, anchor)
+    m0 = _logit(o0 / max(1 - pu0, 1e-9))
+    o, pu = over_push(dist, line)
+    m = _logit(o / max(1 - pu, 1e-9))
+    z = cal["a"] + cal["b"] * min(max(m0, -M_CLIP), M_CLIP) + (m - m0)
+    if shift:
+        o2, _ = over_push(dist, line, shift=shift)
+        z += cal["b"] * (_logit(o2) - m)
+    return (1 / (1 + np.exp(-z))) * (1 - pu), pu
+
+
 def evaluate_prop(dist: dict, stat: str, line: float, side: str, odds_dec: float, conf_score: float,
-                  p_novig_market: float | None = None) -> dict:
+                  p_novig_market: float | None = None, anchor: float | None = None, cal: dict | None = None) -> dict:
     """side: 'over' | 'under'. Devuelve probabilidades, EV push-aware, margen de error y recomendación."""
     margin = RK.MODEL_ERROR_MARGIN.get(stat, 0.10)
-    ov, pu = over_push(dist, line)
+    anchored = cal is not None and anchor is not None
+    ov, pu = anchored_over(dist, line, anchor, cal) if anchored else over_push(dist, line)
     p_win = ov if side == "over" else 1 - ov - pu
     # sensibilidad: ¿qué pasa si la media del modelo está equivocada por ± margen?
     ps = []
     for sh in (-margin, margin):
-        o2, _ = over_push(dist, line, shift=sh)
+        o2, _ = anchored_over(dist, line, anchor, cal, shift=sh) if anchored else over_push(dist, line, shift=sh)
         ps.append(o2 if side == "over" else 1 - o2)
-    p_lo = min(ps + [p_win])
+    p_lo = min(ps + [p_win] + ([p_win - CAL_UNCERTAINTY] if anchored else []))
     s = OM.pick_summary(p_win, odds_dec, pu, p_novig_market)
     ev_lo = OM.ev(p_lo, odds_dec, pu)
     rec = RK.recommend(p_win=p_win, p_lo=p_lo, ev=s["ev"], ev_lo=ev_lo, edge=s["edge"], margin_err=margin * 0.5,
                        conf=conf_score, p_push=pu)
-    rec["alertas"].append("Sin backtest de rentabilidad para props (no hay líneas históricas gratuitas): solo está validada la calidad de la proyección.")
+    if anchored:
+        o0, pu0 = over_push(dist, anchor)
+        m_over = o0 / max(1 - pu0, 1e-9)
+        if max(m_over, 1 - m_over) >= EXTREME:
+            rec["alertas"].append(EXTREME_ALERT)
+            if rec["tier"] in ("VALOR POSIBLE", "VIGILAR"):
+                rec["tier"], rec["motivo"] = "NO BET", EXTREME_ALERT
+    if cal is not None and not anchored:
+        rec["alertas"].append(NO_ANCHOR_ALERT)
+        if rec["tier"] in ("VALOR POSIBLE", "VIGILAR"):
+            rec["tier"], rec["motivo"] = "NO BET", NO_ANCHOR_ALERT
+    rec["alertas"].append("Ventaja no demostrada con momios reales: frente a líneas de cierre el modelo acierta apenas un poco mejor que una moneda.")
     s.update({"p_lo": p_lo, "ev_lo": ev_lo, "error_margin": margin, "semaforo": RK.traffic_light(p_win), **rec,
               "side": side, "line": line})
     return s

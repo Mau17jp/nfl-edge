@@ -24,6 +24,9 @@ nfledge/            código Python (modelos, simulación, picks, exportación)
   picks.py / risk.py  probabilidades, EV con push, semáforo, Confidence Score, alertas, clasificación
   odds_fetch.py       The Odds API (opcional, con presupuesto de créditos) y líneas manuales
   ledger.py           registro de predicciones que solo se añade + liquidación + ROI/calibración/CLV
+  recalibrate.py      corrige el sesgo de las proyecciones de jugadores (aprendido del backtest)
+  market_check.py     las compara con líneas reales y modera su exceso de seguridad
+  espn_lines.py       líneas de props de DraftKings (feed público no oficial)
   news.py, db.py, export_excel.py, export_web.py, pipeline.py, calibrate.py
 web/                la app (HTML/CSS/JS sin dependencias) + web/data (se genera sola)
 tests/              pruebas automáticas (pytest)
@@ -68,7 +71,7 @@ Copia `.env.example` a `.env` para uso local. `.env` está en `.gitignore`.
 
 * ✔ Datos, modelos, simulación, picks, ledger, app, automatización, Excel y SQLite funcionando y probados.
 * ✔ Backtest walk-forward de partidos (2022-2026) y de proyecciones de jugadores (2024-2026).
-* ✖ **Sin ventaja demostrada sobre el mercado** en spread/ML/total. Los props no se pueden evaluar en ROI por falta de líneas históricas gratuitas.
+* ✖ **Sin ventaja demostrada sobre el mercado** en spread/ML/total. En props, frente a líneas de cierre de DraftKings (2026) la ventaja es muy pequeña y no hay momios históricos para medir ROI.
 * ✖ Variables que requieren datos de pago (PFF pass-block/run-block win rate, presión/blitz, cobertura, DVOA) no están incluidas.
 
 Más detalle en **docs/METODOLOGIA.md**.

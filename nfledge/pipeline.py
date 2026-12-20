@@ -36,6 +36,8 @@ from . import news as NW
 from . import teams as T
 from . import export_web as EX
 from . import export_excel as XL
+from . import espn_lines as EL
+from . import recalibrate as RC
 from . import db as DB
 
 warnings.filterwarnings("ignore")
@@ -145,6 +147,8 @@ def build_all(state: dict, args) -> dict:
     consts = None
     perf_props = load_json(MODELS / "props_backtest.json", {}) or {}
     perf_stats = perf_props.get("summary", {})
+    recal = RC.load()                                   # corrección de sesgo de jugadores (ver recalibrate.py)
+    market_cal = RC.load_market()                       # moderación frente a líneas reales (ver market_check.py)
     gbt = GP.game_backtest(g)
     skill_game = float(np.clip(0.35 + 5 * (gbt["margin"]["mae_market"] - gbt["margin"]["mae_model_final"]) / gbt["margin"]["mae_market"], 0, 1))
     metas = dd.meta()
@@ -187,6 +191,16 @@ def build_all(state: dict, args) -> dict:
         live_notes.append(f"The Odds API: props pedidos para {n_asked} partido(s) en esta ejecución (solo se piden los que empiezan en ≤36 h y no se pidieron hace <20 h).")
     props_best = OF.best_and_consensus(props_lines) if props_lines else []
 
+    # --- líneas de props de DraftKings (feed público de ESPN): solo semana actual y partidos sin jugar
+    wk0 = ctx[(ctx["season"] == weeks[0][0]) & (ctx["week"] == weeks[0][1]) & ~ctx["played"].astype(bool)]
+    sched = dd.load("schedules", [weeks[0][0]])
+    ev_ids = {str(g_): str(int(float(e))) for g_, e in zip(sched["game_id"], sched["espn"]) if g_ in set(wk0["game_id"]) and pd.notna(e) and str(e).strip()}
+    ros_ids = dd.load("rosters", [weeks[0][0]])
+    id_map = {str(int(float(e))): str(g_) for e, g_ in zip(ros_ids["espn_id"], ros_ids["gsis_id"]) if pd.notna(e) and pd.notna(g_) and str(e).strip()}
+    market_lines, line_notes = EL.get_lines(ev_ids, id_map, offline=args.offline)
+    live_notes += line_notes
+    manual_rows = OF.load_manual()
+
     out_weeks, all_picks, ledger_rows = [], [], []
     for (season, week) in weeks:
         is_current = (season, week) == weeks[0]
@@ -223,6 +237,8 @@ def build_all(state: dict, args) -> dict:
             n = CFG.N_SIMS if args.sims is None else args.sims
             if ti is not None:
                 sim = SIM.simulate_game(rng, n, ti["home"], ti["away"], float(gg["fin_m"]), float(gg["fin_t"]), resid, consts)
+                for side_ in ("home", "away"):
+                    RC.apply_to_side(sim[side_], ti[side_].players, recal, np.random.default_rng(7))
                 hp, ap = sim["home_pts"], sim["away_pts"]
             else:
                 m, t, hp, ap = SIM.sample_scores(rng, n, float(gg["fin_m"]), float(gg["fin_t"]), resid)
@@ -288,17 +304,22 @@ def build_all(state: dict, args) -> dict:
                 pa = EX.build_players("away", ti["away"], sim["away"], -mt_home, pg, perf_stats,
                                       {"reporte": flags["reporte_lesiones"], "clima": flags["clima"], "roster": True}, age_h)
                 row["players"] = ph + pa
+                for p_ in row["players"]:           # ancla = línea de mercado ANTES de aplicar tu archivo manual
+                    p_["anchor"] = {k: v["line"] for k, v in market_lines.get(gid, {}).get(p_["pid"], {}).items() if k in p_["dists"]}
+                EL.merge_manual(market_lines, manual_rows, {gid: row["players"]})
+                for p_ in row["players"]:
+                    p_["lines"] = {k: v for k, v in market_lines.get(gid, {}).get(p_["pid"], {}).items() if k in p_["dists"]}
                 keys, mat, meta_cols = EX.sim_matrix(sim, ph, pa, CFG.N_SIMS_STORED if args.sims is None else min(CFG.N_SIMS_STORED, args.sims))
                 SIMS_DIR = WEB_DATA / "sims"
                 SIMS_DIR.mkdir(parents=True, exist_ok=True)
                 (SIMS_DIR / f"{gid}.bin").write_bytes(mat.astype("<u2").tobytes())
                 row["sims"] = {"file": f"data/sims/{gid}.bin", "n": int(mat.shape[1]), "cols": keys, "players": meta_cols}
-                row["scenarios"] = EX.run_scenarios(rng, ti, float(gg["fin_m"]), float(gg["fin_t"]), resid, consts, ph, pa, n=4000)
+                row["scenarios"] = EX.run_scenarios(rng, ti, float(gg["fin_m"]), float(gg["fin_t"]), resid, consts, ph, pa, n=4000, recal=recal)
                 key_inj = [{"name": p["name"], "team": p["team"], "pos": p["pos"], "status": p["status"], "p_active": p["p_active"], "src": p["avail_src"]}
                            for p in sorted(row["players"], key=lambda p: -(p["tgt_share"] + p["car_share"] + (p["pos"] == "QB") * 0.5))
                            if 0.02 < p["p_active"] < 0.9 and (p["tgt_share"] + p["car_share"] > 0.08 or p["pos"] == "QB")]
                 row["injuries_key"] = key_inj
-                pp_ = EX.props_picks_for_game(gid, f"{away} @ {home}", row["players"], props_best)
+                pp_ = EX.props_picks_for_game(gid, f"{away} @ {home}", row["players"], props_best, cal=market_cal)
                 gpicks += pp_
             else:
                 key_inj = []
@@ -381,12 +402,12 @@ def write_outputs(state: dict, res: dict):
         "n_sims": CFG.N_SIMS, "n_sims_stored": CFG.N_SIMS_STORED, "sources": {
             "nflverse": {"descripcion": "Calendario, líneas de consenso, jugadas, estadísticas, lesiones, snaps, plantillas", "actualizado": metas},
             "open_meteo": {"descripcion": "Clima (pronóstico y reanálisis histórico)", "url": "https://open-meteo.com"},
-            "espn": {"descripcion": "Titulares (feed público)", "actualizado": res["news"].get("fetched_utc")},
+            "espn": {"descripcion": "Titulares y líneas de props de DraftKings (feed público)", "actualizado": res["news"].get("fetched_utc")},
             "the_odds_api": {"descripcion": "Líneas de casas de apuestas (opcional, con clave)", "activo": bool(CFG.ODDS_API_KEY),
                              "uso_mensual": usage, "presupuesto": CFG.ODDS_MONTHLY_BUDGET}},
         "notas_datos": res["live_notes"] + _gaps(),
         "weights_prop": RK.WEIGHTS_PROP, "weights_game": RK.WEIGHTS_GAME, "component_help": RK.COMPONENT_HELP,
-        "error_margin": RK.MODEL_ERROR_MARGIN, "stat_labels": RK.LABEL_STAT,
+        "error_margin": RK.MODEL_ERROR_MARGIN, "stat_labels": RK.LABEL_STAT, "market_cal": RC.load_market(),
         "selfcheck": _selfcheck(),
         "excel": f"data/export/zona_edge_semana_{cur[0]['week']}.xlsx" if cur else None,
     }, WEB_DATA / "meta.json")

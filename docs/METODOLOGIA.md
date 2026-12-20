@@ -41,7 +41,20 @@ Volumen (intentos, acarreos, targets) × participación × eficiencia, condicion
 cobertura del intervalo 80 % entre 75 % y 83 %. El score de confianza se validó: el error relativo crece con la volatilidad y baja con más muestra
 (`data/models/props_backtest.json → validacion_confianza`).
 
-**Lo que NO se puede probar gratis:** rentabilidad de props. No existen líneas históricas de props gratuitas. La app lo avisa en cada pick de props.
+**Lo que NO se puede probar gratis:** rentabilidad de props. Hay líneas de la temporada en curso (vía ESPN) pero no sus momios. La app lo avisa en cada pick de props.
+
+### Corrección de sesgo y moderación frente a líneas reales (2026-12-19)
+
+1. **Sesgo (`recalibrate.py`).** En el backtest, lo real superaba la mediana del modelo en 53-57 % de los casos en recepciones y carreras.
+   Se corrige cada distribución con la curva aprendida del backtest. Ajustando con 2024-25 y midiendo en 2026 quedó en 49-51 %.
+2. **Exceso de seguridad (`market_check.py`).** Contra líneas de **cierre** de DraftKings (2026, ~2 300 casos con resultado), "Más" salió
+   46,7 % (el modelo corregido decía 46,8 %), pero sus probabilidades eran demasiado extremas: Brier 0,255, peor que una moneda (0,250).
+   Se modera con `logit(P) = a + b·logit(modelo)` (a ≈ −0,10, b ≈ 0,22). Ajustando en la primera mitad y midiendo en la segunda: Brier 0,2475.
+   **Es una ventaja muy pequeña.**
+3. Si el modelo discrepa del mercado en 80 % o más, o no hay línea de referencia, nunca pasa de `NO BET`.
+
+Límites de la prueba: una sola temporada; solo jugadores que jugaron; no hay momios históricos (no se puede medir ROI);
+las líneas de cierre son las que no tuvieron cambios en vivo (una submuestra).
 
 ## 4. Probabilidad, EV y robustez
 
@@ -77,7 +90,7 @@ Pendiente de mejora: actualización automática de la línea de cierre para medi
 |---|---|
 | Pass-block / run-block win rate (PFF), presión, blitz, esquemas de cobertura, DVOA | No disponibles gratis. Se usan EPA/success rate/tasa de sacks ajustados por rival como sustitutos. |
 | Líneas de apertura, movimiento de línea, CLV histórico | Solo hay línea de cierre/consenso gratuita; CLV se medirá hacia adelante con el ledger. |
-| Líneas históricas de props | No gratuitas → no hay backtest de ROI de props. |
+| Líneas históricas de props | No gratuitas → no hay backtest de ROI de props. Las líneas actuales son de DraftKings vía el feed no oficial de ESPN (sin momios; puede dejar de funcionar). |
 | Efecto de “jugador X fuera” sobre el marcador | Sin datos gratuitos fiables que lo validen; los escenarios redistribuyen volumen y el ajuste del marcador es manual. |
 | Lesiones en juego, clima exacto del kickoff futuro | Se usa el último reporte y el pronóstico disponible; ambos cambian. |
 

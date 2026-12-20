@@ -8,5 +8,4 @@ data/cache/
 web/data/
 data/out/
 data/zona_edge.sqlite
-data/manual_odds.csv
 .claude/

@@ -128,16 +128,41 @@ export function recommend({ p, pLo, ev, evLo, edge, marginErr, conf, provenMarke
   else { tier = "NO BET"; why = "No hay evidencia suficiente de valor."; }
   return { tier, why, alerts };
 }
-export function evaluateProp(dist, stat, line, side, oddsDec, conf, meta, pNoVig = null) {
-  const margin = meta.error_margin[stat] ?? 0.10;
-  const [ov, pu] = overPush(dist, line);
+// Probabilidades moderadas frente a la línea de mercado (misma fórmula que picks.anchored_over en Python).
+const logit = p => { p = Math.min(Math.max(p, 0.005), 0.995); return Math.log(p / (1 - p)); };
+export function anchoredOver(dist, line, anchor, cal, shift = 0) {
+  const [o0, pu0] = overPush(dist, anchor), m0 = logit(o0 / Math.max(1 - pu0, 1e-9));
+  const [o, pu] = overPush(dist, line), m = logit(o / Math.max(1 - pu, 1e-9));
+  let z = cal.a + cal.b * Math.min(Math.max(m0, -1.1), 1.1) + (m - m0);     // 1.1 = logit(0.75)
+  if (shift) z += cal.b * (logit(overPush(dist, line, shift)[0]) - m);
+  return [(1 / (1 + Math.exp(-z))) * (1 - pu), pu];
+}
+export function evaluateProp(dist, stat, line, side, oddsDec, conf, meta, pNoVig = null, anchor = null) {
+  const margin = meta.error_margin[stat] ?? 0.10, cal = meta.market_cal, anchored = !!cal && anchor != null;
+  const over = sh => anchored ? anchoredOver(dist, line, anchor, cal, sh) : overPush(dist, line, sh);
+  const [ov, pu] = over(0);
   const p = side === "over" ? ov : 1 - ov - pu;
+  const raw = overPush(dist, line), pRaw = side === "over" ? raw[0] : 1 - raw[0] - raw[1];
   const ps = [p];
-  for (const sh of [-margin, margin]) { const [o2] = overPush(dist, line, sh); ps.push(side === "over" ? o2 : 1 - o2); }
+  for (const sh of [-margin, margin]) { const [o2] = over(sh); ps.push(side === "over" ? o2 : 1 - o2); }
+  if (anchored) ps.push(p - 0.035);                       // incertidumbre del propio ajuste
   const pLo = Math.min(...ps);
   const ev = evOf(p, oddsDec, pu), evLo = evOf(pLo, oddsDec, pu), be = breakeven(oddsDec, pu), edge = p - be;
   const rec = recommend({ p, pLo, ev, evLo, edge, marginErr: margin * 0.5, conf });
-  return { p, pPush: pu, pLo, ev, evLo, edge, breakeven: be, fair: fairDec(p, pu), kelly: kelly(p, oddsDec, pu), oddsDec, pNoVig, margin, light: light(p), ...rec };
+  if (anchored) {
+    const [o0, pu0] = overPush(dist, anchor), mo = o0 / Math.max(1 - pu0, 1e-9);
+    if (Math.max(mo, 1 - mo) >= 0.80) {
+      const msg = "El modelo discrepa demasiado del mercado. En partidos pasados esos casos acertaron cerca de la mitad: suele faltar un dato (lesión, cambio de rol).";
+      rec.alerts.push(msg);
+      if (rec.tier === "VALOR POSIBLE" || rec.tier === "VIGILAR") { rec.tier = "NO BET"; rec.why = msg; }
+    }
+  }
+  if (cal && !anchored) {
+    const msg = "Sin línea de mercado de referencia: la probabilidad no está ajustada (el modelo tiende a exagerar).";
+    rec.alerts.push(msg);
+    if (rec.tier === "VALOR POSIBLE" || rec.tier === "VIGILAR") { rec.tier = "NO BET"; rec.why = msg; }
+  }
+  return { p, pRaw, anchored, pPush: pu, pLo, ev, evLo, edge, breakeven: be, fair: fairDec(p, pu), kelly: kelly(p, oddsDec, pu), oddsDec, pNoVig, margin, light: light(p), ...rec };
 }
 export function tierClass(t) { return { "VALOR POSIBLE": "valor", "VIGILAR": "vigilar", "NO BET": "nobet", "EVITAR": "evitar" }[t] || "nobet"; }
 export const tierHTML = t => `<span class="tier ${tierClass(t)}">${esc(t)}</span>`;

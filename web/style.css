@@ -173,3 +173,9 @@ details.acc > div{padding:0 0 12px}
 .empty svg{opacity:.5}
 ::-webkit-scrollbar{height:6px;width:6px} ::-webkit-scrollbar-thumb{background:var(--line);border-radius:9px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Tabla de props: línea, momios y resultado deben caber en un iPhone */
+#ppT th,#ppT td{padding-left:4px;padding-right:4px}
+#ppT td.click{max-width:96px}
+#ppT .ou{font-size:12px;white-space:nowrap;margin:2px 0 8px}
+#ppT .ou span{display:block}
+@media (max-width:520px){#ppT input[data-f="line"]{width:62px!important}#ppT input[data-f="over"],#ppT input[data-f="under"]{width:64px!important}}
