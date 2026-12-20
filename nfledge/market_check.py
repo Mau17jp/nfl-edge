@@ -2,8 +2,8 @@
 
     python -m nfledge.market_check
 
-Usa solo líneas de la temporada en curso cuyo último cambio fue ANTES del kickoff (sin movimientos en vivo) y la
-corrección de sesgo aprendida de temporadas anteriores. Ajusta P_final = sigmoide(a + b·logit(P_modelo)) y guarda
+Usa las líneas de cierre de la temporada en curso (sin movimientos en vivo) y la corrección de sesgo aprendida de
+temporadas anteriores. Ajusta P_final = sigmoide(a + b·logit(P_modelo)) y guarda
 a y b en data/models/recalibration.json. Con pocos casos no cambia nada.
 """
 from __future__ import annotations
@@ -17,6 +17,15 @@ from sklearn.linear_model import LogisticRegression
 from . import data_download as dd, espn_lines as EL, props_backtest as PB, recalibrate as RC
 
 MIN_CASES = 1000
+# Las horas "lastUpdated" del feed van ~3 h adelantadas: en partidos de 2026 el último cambio cae en kickoff + 3 h y hay
+# horas "en el futuro" para partidos aún sin jugar. Sin restarlas se descartarían líneas válidas como si fueran en vivo.
+STAMP_SHIFT = pd.Timedelta(hours=3)
+TOLERANCE = pd.Timedelta(minutes=20)
+
+
+def is_pregame(item: dict, kickoff: pd.Timestamp) -> bool:
+    stamp = item.get("lastUpdated")
+    return bool(stamp) and pd.Timestamp(stamp) - STAMP_SHIFT <= kickoff + TOLERANCE
 
 
 def closing_lines(ctx: pd.DataFrame, season: int) -> tuple[dict, list[tuple[int, int]]]:
@@ -39,7 +48,7 @@ def closing_lines(ctx: pd.DataFrame, season: int) -> tuple[dict, list[tuple[int,
                 raise
             continue
         kickoff = pd.to_datetime(r.kickoff_utc, utc=True)
-        pre = [i for i in items if i.get("lastUpdated") and pd.Timestamp(i["lastUpdated"]) < kickoff]
+        pre = [i for i in items if is_pregame(i, kickoff)]
         for pid, stats in EL.parse_items(pre, id_map)[0].items():
             for stat, v in stats.items():
                 lines[(r.game_id, pid, stat)] = v["line"]
