@@ -12,6 +12,7 @@ from . import pipeline as PLN
 from . import props_backtest as PB
 from . import recalibrate as RC
 from . import market_check as MC
+from . import trends_backtest as TB
 from . import simulate as SIM
 
 
@@ -52,6 +53,10 @@ def main(n_sims: int = 1500, first_season: int = 2024):
         MC.update(st, df)                                  # moderación frente a líneas reales (usa la red)
     except Exception as e:
         print("market_check no disponible:", type(e).__name__, e)
+    try:
+        TB.update(st)                                      # ¿han acertado los props por hit rate + matchup? (usa la red)
+    except Exception as e:
+        print("trends_backtest no disponible:", type(e).__name__, e)
 
 
 if __name__ == "__main__":

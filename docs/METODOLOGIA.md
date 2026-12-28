@@ -58,6 +58,25 @@ cobertura del intervalo 80 % entre 75 % y 83 %. El score de confianza se validó
 Límites de la prueba: una sola temporada; solo jugadores que jugaron; no hay momios históricos (no se puede medir ROI);
 las horas del feed van ~3 h adelantadas y se corrigen antes de descartar movimientos en vivo.
 
+### Props recomendados por hit rate y matchup (2026-12-27)
+
+La app recomienda props sin mirar cuotas (`trends.py`). Para cada jugador con línea de DraftKings se calculan dos señales:
+
+* **Hit rate:** en cuántos de sus últimos 8 partidos superó la línea (se exigen 5 partidos válidos; 5 de 8 o más = alto, 3 de 8 o menos = bajo).
+* **Matchup:** cuánto concede la defensa rival a esa posición frente al promedio de la liga (últimos 8 partidos de la defensa; ±8 % = flojo/duro).
+
+Se recomienda «Más» o «Menos» solo cuando las dos señales apuntan al mismo lado. Se ignoran líneas muy bajas (jugadores de poco uso).
+
+**Medición (`trends_backtest.py`, líneas de cierre de DraftKings 2026, semanas 4-16, solo datos anteriores a cada partido):**
+837 recomendaciones, acierto 52,7 % (intervalo 49-56 %). «Menos»: 55,2 % (sin ninguna señal ya acierta 52,8 %); «Más»: 48,0 % (base 47,2 %).
+Primera mitad de la temporada 55 %, segunda 49 %. Solo hit rate: «Más» salió 49 % cuando era alto y 47 % cuando era bajo. Solo matchup: 47,1 % contra
+defensas flojas y 46,9 % contra duras, es decir, **el matchup por sí solo no predijo nada** (la línea de la casa ya lo incluye).
+Conclusión: con cuota −110 hace falta 52,4 %; esto es una guía de tendencias, **no una ventaja demostrada**. La medición se actualiza con `python -m nfledge.calibrate`.
+
+### Marcadores en vivo
+La app consulta el marcador público de ESPN directamente desde el navegador (cada 20 s con partidos en juego o por empezar; cada 3 min si no).
+Si ESPN no responde se muestran los últimos datos publicados. Las proyecciones y los props siguen actualizándose con el flujo automático.
+
 ## 4. Probabilidad, EV y robustez
 
 * `EV = p·(cuota decimal − 1) − (1 − p − p_push)·1` por unidad apostada.

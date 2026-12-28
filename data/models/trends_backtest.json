@@ -1,0 +1,43 @@
+{
+ "season": 2026,
+ "weeks": [
+  4,
+  16
+ ],
+ "lines_evaluated": 4305,
+ "base_over": 0.4722,
+ "updated": "2026-12-28",
+ "rule": "hit rate (últimos 8) y matchup de la defensa coinciden",
+ "picks": {
+  "n": 837,
+  "hit": 0.5269,
+  "ci95": [
+   0.493,
+   0.5605
+  ]
+ },
+ "over": {
+  "n": 292,
+  "hit": 0.4795,
+  "base": 0.4722
+ },
+ "under": {
+  "n": 545,
+  "hit": 0.5523,
+  "base": 0.5278
+ },
+ "halves": {
+  "first": 0.549,
+  "second": 0.4924
+ },
+ "hit_rate_only": {
+  "n": 4194,
+  "over_when_high": 0.4891,
+  "over_when_low": 0.4663
+ },
+ "matchup_only": {
+  "n": 4305,
+  "over_when_soft_defense": 0.4705,
+  "over_when_tough_defense": 0.4685
+ }
+}

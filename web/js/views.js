@@ -4,7 +4,7 @@ import * as C from "./charts.js";
 const { $, $$, esc, pct, f1, sgn, am, getJSON, store } = U;
 
 // ======================================================================= helpers compartidos
-const DISCLAIMER = `<div class="disclaimer"><b>Herramienta de análisis, no de apuestas automáticas.</b> No coloca apuestas por ti. Las probabilidades son estimaciones con error; ningún modelo garantiza ganancias. Juega solo con dinero que puedas perder.</div>`;
+export const DISCLAIMER = `<div class="disclaimer"><b>Herramienta de análisis, no de apuestas automáticas.</b> No coloca apuestas por ti. Las probabilidades son estimaciones con error; ningún modelo garantiza ganancias. Juega solo con dinero que puedas perder.</div>`;
 const ALL_STATS = ["pass_yds", "pass_att", "cmp", "pass_td", "int", "rush_yds", "rush_att", "rec", "rec_yds", "tgt", "any_td"];
 
 export async function loadWeekGames(S) {
@@ -14,102 +14,25 @@ export async function loadWeekGames(S) {
   S._games = games.filter(Boolean); S._gamesKey = S.weekKey;
   return S._games;
 }
-function dayLabel(g) { return U.kickoff(g.kickoff_utc, { weekday: "long", day: "numeric", month: "short" }); }
+export function dayLabel(g) { return U.kickoff(g.kickoff_utc, { weekday: "long", day: "numeric", month: "short" }); }
 function tierOrder(t) { return { "VALOR POSIBLE": 0, "VIGILAR": 1, "NO BET": 2, "EVITAR": 3 }[t] ?? 4; }
 function qOf(dist, p) {   // cuantil de una dist (pmf o q)
   if (dist.q) return dist.q[Math.round(p * 100)];
   let c = 0; for (let k = 0; k < dist.pmf.length; k++) { c += dist.pmf[k]; if (c >= p) return k; } return dist.pmf.length - 1;
 }
-function wxText(w, roof) {
+export function wxText(w, roof) {
   if (roof === "dome" || roof === "closed") return "🏟 Techo cerrado";
   if (!w || w.temp == null) return "☁ Clima sin dato";
   const bits = [`${Math.round(w.temp)}°F`, `viento ${Math.round(w.wind ?? 0)} mph`];
   if ((w.precip ?? 0) >= 0.05) bits.push("lluvia/nieve");
   return "☁ " + bits.join(" · ") + (w.source === "pronóstico" ? "" : ` (${w.source})`);
 }
-const emptyState = (t, s = "") => `<div class="empty"><div style="font-size:34px">∅</div><b>${esc(t)}</b><div class="sm mt-s">${s}</div></div>`;
-function section(title, right = "") { return `<div class="sec-title"><h2>${title}</h2><span class="sm mut">${right}</span></div>`; }
+export const emptyState = (t, s = "") => `<div class="empty"><div style="font-size:34px">∅</div><b>${esc(t)}</b><div class="sm mt-s">${s}</div></div>`;
+export function section(title, right = "") { return `<div class="sec-title"><h2>${title}</h2><span class="sm mut">${right}</span></div>`; }
 const fmtOdds = d => d == null ? "–" : am(U.dec2am(d));
 
-// ======================================================================= INICIO
-export async function home(S, el) {
-  const wk = await getJSON(`data/week_${S.weekKey}.json`);
-  const perf = await getJSON("data/performance.json").catch(() => null);
-  const picks = (await getJSON("data/picks.json")).picks;
-  const byDay = {};
-  wk.games.forEach(g => (byDay[dayLabel(g)] ||= []).push(g));
-  const top = picks.filter(p => p.tier === "VALOR POSIBLE" || p.tier === "VIGILAR").sort((a, b) => tierOrder(a.tier) - tierOrder(b.tier) || b.ev - a.ev).slice(0, 6);
-  const alerts = [];
-  wk.games.forEach(g => {
-    (g.injuries_key || []).forEach(i => alerts.push(`<b>${esc(i.name)}</b> (${esc(i.team)}, ${esc(i.pos)}): ${esc(i.status || "sin designación")} · prob. de jugar ${Math.round(i.p_active * 100)}%`));
-    if (g.weather && g.weather.wind >= 18 && g.roof !== "dome") alerts.push(`Viento fuerte en <b>${esc(g.away)} @ ${esc(g.home)}</b>: ${Math.round(g.weather.wind)} mph`);
-  });
-  el.innerHTML = `
-  <div class="hero"><h1>${S.index.weeks.find(w => `${w.season}_${w.week}` === S.weekKey)?.label || "Semana"} · ${wk.season}</h1>
-    <div class="mut sm">Toca un partido para ver proyecciones, gráficas, argumentos y props. Todo se actualiza solo.</div></div>
-  ${wk.prelim ? `<div class="note warn mb"><b>Semana preliminar.</b> Solo hay proyección de partido: aún no existen reportes de lesiones ni alineaciones, así que no se calculan props.</div>` : ""}
-  <div class="note ${top.length ? "" : "good"} mb">${top.length
-      ? `<b>${top.length} picks</b> con posible valor o para vigilar. Léelos junto con su <b>margen de error</b> y su <b>Confidence Score</b>.`
-      : `<b>Sin picks con valor robusto.</b> Cuando el modelo no supera al mercado por más que su propio error, la respuesta correcta es <b>NO BET</b>. Eso es normal: en el backtest, el mercado igualó o superó al modelo.`}
-    ${perf ? `<div class="xs mut mt-s">Backtest 2022-2026: error del margen — mercado ${f1(perf.backtest_partidos.margin.mae_market, 2)} · modelo+mercado ${f1(perf.backtest_partidos.margin.mae_model_final, 2)} · modelo solo ${f1(perf.backtest_partidos.margin.mae_model_pure, 2)} pts.</div>` : ""}</div>
-  ${top.length ? section("Picks destacados", `<a href="#/picks" class="volt">ver todos →</a>`) + `<div class="card stack">${top.map(pickRow).join("")}</div>` : ""}
-  ${alerts.length ? section("Alertas de la semana") + `<div class="card sm stack">${[...new Set(alerts)].slice(0, 8).map(a => `<div>⚠ ${a}</div>`).join("")}</div>` : ""}
-  ${Object.entries(byDay).map(([d, gs]) => section(d.charAt(0).toUpperCase() + d.slice(1)) + `<div class="grid g2">${gs.map(gameCard).join("")}</div>`).join("")}
-  ${section("Titulares recientes", "ESPN")}
-  <div class="card sm stack" id="newsBox">cargando…</div>
-  <div class="mt">${DISCLAIMER}</div>`;
-  getJSON("data/news.json").then(n => {
-    const items = (n.items || []).slice(0, 8);
-    $("#newsBox", el).innerHTML = items.length ? items.map(i => `<div><a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a> <span class="xs dim">${i.teams.join(" ")}</span></div>`).join("") : `<span class="mut">Sin titulares (${esc(n.error || "feed no disponible")}).</span>`;
-  }).catch(() => { $("#newsBox", el).textContent = "Sin titulares."; });
-}
-
-function pickRow(p) {
-  const label = p.market === "prop" ? `${esc(p.player)} · ${esc(p.side === "over" ? "Más de" : "Menos de")} ${p.line} ${esc(p.stat_label)}` : esc(p.selection);
-  return `<a class="row" href="#/game/${p.game_id}" style="padding:8px 0"><span class="tl ${p.semaforo.color}"></span><div class="sp"><div style="font-weight:650">${label}</div><div class="xs mut">${esc(p.matchup)} · prob ${pct(p.p_model)} · EV ${sgn(p.ev * 100)}% · conf ${Math.round(p.confidence)}</div></div>${U.tierHTML(p.tier)}</a>`;
-}
-
-function gameCard(g) {
-  const m = g.model, mk = g.market, fin = g.status === "finalizado";
-  const diff = mk.spread_home != null ? (m.mu_margin - (-mk.spread_home)) : null;
-  const sp = mk.spread_home != null ? `${g.home} ${sgn(mk.spread_home, 1).replace("+0.0", "PK")}` : "sin línea";
-  return `<a class="gcard" href="#/game/${g.id}">
-    <div class="teams">
-      <div class="team">${U.teamBadge(g.away)}<div><div class="tname">${esc(g.away)}</div><div class="tsub">Visitante</div></div></div>
-      <div class="mid">${fin ? `<span class="final num">${g.away_score}–${g.home_score}</span><span>Final</span>` : `<b>${esc(U.kickoff(g.kickoff_utc, { weekday: "short", hour: "numeric", minute: "2-digit" }))}</b><span>${sp}${mk.total ? ` · O/U ${mk.total}` : ""}</span>`}</div>
-      <div class="team r">${U.teamBadge(g.home)}<div><div class="tname">${esc(g.home)}</div><div class="tsub">Local</div></div></div>
-    </div>
-    ${C.winBar(m.p_home, mk.p_home_novig, g.home, g.away)}
-    <div class="gmeta">
-      <span class="chip">Modelo: ${esc(g.home)} ${sgn(m.mu_margin)} · total ${f1(m.mu_total)}</span>
-      ${diff != null ? `<span class="chip ${Math.abs(diff) >= 3 ? "orange" : ""}">vs mercado ${sgn(diff)}</span>` : ""}
-      <span class="chip">${esc(wxText(g.weather, g.roof))}</span>
-      ${U.confHTML(g.confidence)}
-      ${fin ? "" : U.tierHTML(g.best_tier)}
-      ${(g.injuries_key || []).length ? `<span class="chip orange">⚠ ${g.injuries_key.length} baja(s) clave</span>` : ""}
-    </div></a>`;
-}
-
-// ======================================================================= PARTIDO
-export async function game(S, el, gid) {
-  const g = await getJSON(`data/games/${gid}.json`);
-  const tab = S.gameTab || "resumen";
-  el.innerHTML = `
-  <div class="row mt-s"><a href="#/" class="btn sm ghost">← Semana</a><div class="sp"></div><span class="chip">${esc(U.kickoff(g.kickoff_utc, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }))}</span></div>
-  <div class="card mt-s"><div class="teams" style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center">
-    <div class="team">${U.teamBadge(g.away, 46)}<div><div class="tname" style="font-size:20px">${esc(g.away)}</div><div class="tsub">${esc(g.context.away_qb || "")}</div></div></div>
-    <div class="mid">${g.status === "finalizado" ? `<span class="final num">${g.away_score}–${g.home_score}</span><span>Final</span>` : "<b>@</b>"}</div>
-    <div class="team r">${U.teamBadge(g.home, 46)}<div><div class="tname" style="font-size:20px">${esc(g.home)}</div><div class="tsub">${esc(g.context.home_qb || "")}</div></div></div></div>
-    <div class="gmeta"><span class="chip">${esc(g.venue.stadium || "")}</span><span class="chip">${esc(wxText(g.weather, g.venue.roof === "dome" || g.venue.roof_prob_closed >= .99 ? "dome" : g.venue.roof))}</span>
-      ${g.context.div ? `<span class="chip">Divisional</span>` : ""}${g.context.primetime ? `<span class="chip">Estelar</span>` : ""}<span class="chip">Descanso ${g.context.away_rest ?? "?"} / ${g.context.home_rest ?? "?"} d</span></div></div>
-  <div class="mt"><div class="seg" id="gtabs">${[["resumen", "Resumen"], ["mercados", "Mercados"], ["jugadores", "Jugadores"], ["analisis", "Análisis"], ["escenarios", "Escenarios"]].map(([k, l]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
-  <div id="gbody" class="mt"></div>`;
-  $("#gtabs", el).onclick = e => { const b = e.target.closest("button"); if (!b) return; S.gameTab = b.dataset.t; $$("#gtabs button", el).forEach(x => x.classList.toggle("on", x === b)); renderTab(); };
-  const renderTab = () => ({ resumen: tabResumen, mercados: tabMercados, jugadores: tabJugadores, analisis: tabAnalisis, escenarios: tabEscenarios }[S.gameTab || "resumen"])(S, $("#gbody", el), g);
-  renderTab();
-}
-
-function tabResumen(S, el, g) {
+// (Las pantallas de Partidos y detalle de partido viven en simple.js; aquí quedan sus pestañas avanzadas.)
+export function tabResumen(S, el, g) {
   const m = g.model, mk = g.market, hl = mk.spread_home;
   const [pw, pl, pt] = U.mlProbs(m.margin_pmf);
   const covers = hl != null ? U.spreadProbs(m.margin_pmf, hl) : null;
@@ -149,7 +72,7 @@ function marketRows(g) {
   if (M.total) { push("Total", `Más de ${M.total.line}`, M.total.over, "to-o", { side: "over", market: "total", line: M.total.line }); push("Total", `Menos de ${M.total.line}`, M.total.under, "to-u", { side: "under", market: "total", line: M.total.line }); }
   return rows;
 }
-function tabMercados(S, el, g) {
+export function tabMercados(S, el, g) {
   const rows = marketRows(g);
   if (!rows.length) { el.innerHTML = emptyState("Sin líneas de mercado para este partido", "Aún no hay línea publicada."); return; }
   el.innerHTML = `<div class="note mb">Probabilidades del modelo con <b>push</b> incluido (números clave 3, 6, 7, 10, 14). “Prob. mercado” es la implícita <b>sin vig</b> (método de potencia). El EV usa las cuotas de la línea de consenso de nflverse; edítalas abajo si tu casa ofrece otras.</div>
@@ -186,7 +109,7 @@ export function addLeg(leg) {
 }
 
 // ---------------------------------------------------------------------- jugadores
-function tabJugadores(S, el, g) {
+export function tabJugadores(S, el, g) {
   if (!g.players.length) { el.innerHTML = emptyState("Sin proyecciones de jugadores", g.status === "finalizado" ? "El partido ya terminó." : "Se generan cuando salen el reporte de lesiones y la alineación."); return; }
   const st = S.pf || (S.pf = { team: "all", pos: "all", stat: "all" });
   const teams = [g.away, g.home];
@@ -300,7 +223,7 @@ export function propSheet(S, g, p, stat, side = "over") {
 }
 
 // ---------------------------------------------------------------------- análisis
-function tabAnalisis(S, el, g) {
+export function tabAnalisis(S, el, g) {
   const ex = g.explain;
   const tr = t => { const T = g.trends[t]; return `<div class="card"><div class="row"><b>${U.teamBadge(t, 28)} ${esc(t)}</b><span class="sp"></span><span class="chip">ATS ${T.ats[0]}-${T.ats[1]}</span><span class="chip">O/U ${T.ou[0]}-${T.ou[1]}</span></div>
     <div class="tscroll"><table class="tbl"><thead><tr><th>Sem</th><th>Rival</th><th>Resultado</th><th>Línea</th><th>ATS</th><th>O/U</th></tr></thead><tbody>${T.games.map(x => `<tr><td>${x.week}</td><td>${x.home ? "vs" : "@"} ${esc(x.opp)}</td><td class="num">${x.pts}–${x.opp_pts}</td><td class="num">${x.line != null ? sgn(x.line) : "–"} / ${x.total ?? "–"}</td><td><span class="ats ${x.ats}">${x.ats ?? "–"}</span></td><td><span class="ats ${x.ou}">${x.ou ?? "–"}</span></td></tr>`).join("")}</tbody></table></div></div>`; };
@@ -325,7 +248,7 @@ function tabAnalisis(S, el, g) {
 }
 
 // ---------------------------------------------------------------------- escenarios
-function tabEscenarios(S, el, g) { scenarioPanel(S, el, g); }
+export function tabEscenarios(S, el, g) { scenarioPanel(S, el, g); }
 function scenarioPanel(S, el, g) {
   const m = g.model, mk = g.market;
   const sc = g.scenarios || [];
@@ -364,12 +287,12 @@ export async function simPage(S, el) {
 }
 
 // ======================================================================= PROPS (todos los partidos)
-export async function props(S, el) {
+export async function proj(S, el) {
   const games = (await loadWeekGames(S)).filter(g => g.players.length);
-  if (!games.length) { el.innerHTML = `<div class="hero"><h1>Props de jugadores</h1></div>` + emptyState("Sin proyecciones de jugadores", "Se generan para los partidos pendientes de la semana actual."); return; }
+  if (!games.length) { el.innerHTML = `<div class="hero"><h1>Todas las proyecciones</h1></div>` + emptyState("Sin proyecciones de jugadores", "Se generan para los partidos pendientes de la semana actual."); return; }
   const st = S.pp || (S.pp = { stat: "rec_yds", game: "all", q: "" });
   const stats = ["rec_yds", "rec", "tgt", "rush_yds", "rush_att", "pass_yds", "pass_att", "cmp", "pass_td", "any_td"];
-  el.innerHTML = `<div class="hero"><h1>Props de jugadores</h1><div class="mut sm">Las líneas de DraftKings vienen escritas; cámbialas si tu casa ofrece otra. Escribe el momio para ver el EV.</div></div>
+  el.innerHTML = `<div class="hero"><h1>Todas las proyecciones</h1><div class="mut sm">Las líneas de DraftKings vienen escritas; cámbialas si tu casa ofrece otra. Escribe el momio para ver el EV.</div></div>
   <div class="card"><div class="row wrap"><select id="ppStat" style="max-width:190px">${stats.map(s => `<option value="${s}" ${s === st.stat ? "selected" : ""}>${U.STAT[s]}</option>`).join("")}</select>
   <select id="ppGame" style="max-width:190px"><option value="all">Todos los partidos</option>${games.map(g => `<option value="${g.id}" ${g.id === st.game ? "selected" : ""}>${g.away} @ ${g.home}</option>`).join("")}</select>
   <input id="ppQ" type="search" placeholder="Buscar jugador…" value="${esc(st.q)}" style="max-width:200px"></div></div>
@@ -511,7 +434,7 @@ async function parlayEval(S, legs) {
 export async function parlayPage(S, el) {
   const legs = store.get("parlay", []);
   el.innerHTML = `<div class="hero"><h1>Analizador de parlays</h1><div class="mut sm">Probabilidad conjunta con simulación (captura correlaciones dentro del mismo partido), pierna más débil y qué pasa si quitas cada selección.</div></div>
-  ${legs.length ? `<div class="card"><div id="legList"></div><div class="row mt"><button class="btn sm ghost" id="clr">Vaciar</button></div></div><div id="pRes" class="mt"><div class="skeleton"></div></div>` : `<div class="card">${emptyState("Tu parlay está vacío", `Agrega selecciones desde <a href="#/picks" class="volt">Picks</a>, <a href="#/props" class="volt">Props</a> o el detalle de un partido (botón “＋ Parlay”).`)}</div>`}
+  ${legs.length ? `<div class="card"><div id="legList"></div><div class="row mt"><button class="btn sm ghost" id="clr">Vaciar</button></div></div><div id="pRes" class="mt"><div class="skeleton"></div></div>` : `<div class="card">${emptyState("Tu parlay está vacío", `Agrega selecciones con el botón “＋ Parlay” desde <a href="#/props" class="volt">Props</a> o desde cualquier partido.`)}</div>`}
   <div class="mt">${DISCLAIMER}</div>`;
   if (!legs.length) return;
   const list = $("#legList", el);
@@ -577,10 +500,9 @@ export async function helpPage(S, el) {
   el.innerHTML = `<div class="hero"><h1>Guía y metodología</h1></div>
   <div class="stack">
   <details class="acc" open><summary>Cómo usar la app</summary><div class="sm">
-    <p><b>Inicio:</b> todos los partidos de la semana con probabilidad de victoria, spread/total del mercado vs. modelo, clima y alertas.</p>
-    <p><b>Partido:</b> resumen y distribuciones, mercados con EV, proyecciones de cada jugador (con línea propia), argumentos, matchups, tendencias y escenarios.</p>
-    <p><b>Props:</b> explora cualquier estadística de cualquier jugador. Escribe la línea y la cuota que ves en tu casa → probabilidad, EV y clasificación al instante.</p>
-    <p><b>Picks:</b> tabla ordenable/filtrable. <b>Parlay:</b> probabilidad conjunta con correlaciones. <b>Escenarios:</b> “¿y si falta X?” + ajustes manuales. <b>Rendimiento:</b> lo que de verdad ha funcionado.</p></div></details>
+    <p><b>Partidos:</b> los partidos de la semana. Los marcadores se actualizan solos mientras juegan y al terminar. Toca uno para ver su detalle.</p>
+    <p><b>Props (⭐):</b> jugadores recomendados por su <b>hit rate</b> (en cuántos de sus últimos 8 partidos superó la línea) y el <b>matchup</b> (cuánto concede la defensa rival a su posición). No se necesitan cuotas.</p>
+    <p><b>Parlay:</b> junta selecciones y mira su probabilidad conjunta real. <b>Más:</b> proyecciones de todos los jugadores, picks con EV, escenarios y el historial honesto del modelo.</p></div></details>
   <details class="acc"><summary>Instalar en tu iPhone (como app)</summary><div class="sm"><ol><li>Abre la dirección de la app en <b>Safari</b>.</li><li>Toca el botón <b>Compartir</b> (cuadrado con flecha hacia arriba).</li><li>Elige <b>“Añadir a pantalla de inicio”</b> → Añadir.</li><li>Ábrela desde el ícono: se ve a pantalla completa y funciona sin conexión con los últimos datos descargados.</li></ol></div></details>
   <details class="acc"><summary>Qué significan el semáforo y las clasificaciones</summary><div class="sm">
     <p><span class="tl verde"></span> ≥70% · <span class="tl amarillo"></span> 60–69.99% · <span class="tl naranja"></span> 50–59.99% · <span class="tl rojo"></span> &lt;50% — es la <b>probabilidad de acierto</b>, no el riesgo total ni la rentabilidad.</p>

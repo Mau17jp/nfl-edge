@@ -38,6 +38,8 @@ from . import export_web as EX
 from . import export_excel as XL
 from . import espn_lines as EL
 from . import recalibrate as RC
+from . import trends as TR
+from . import trends_backtest as TB
 from . import db as DB
 
 warnings.filterwarnings("ignore")
@@ -294,7 +296,7 @@ def build_all(state: dict, args) -> dict:
                 "matchup": EX.matchup_table(E, home, away, r["home_qb_id"], r["away_qb_id"]),
                 "vs_position": {home: dvp.get(away, {}), away: dvp.get(home, {})},      # lo que concede la defensa rival
                 "news": [n_ for n_ in news["items"] if home in n_["teams"] or away in n_["teams"]][:8],
-                "data_age_hours": age_h, "players": [], "scenarios": [], "sims": None,
+                "data_age_hours": age_h, "players": [], "scenarios": [], "sims": None, "recs": [],
             }
             # ---- jugadores, sims, escenarios (solo semana actual y partido pendiente)
             if ti is not None and sim is not None:
@@ -309,6 +311,13 @@ def build_all(state: dict, args) -> dict:
                 EL.merge_manual(market_lines, manual_rows, {gid: row["players"]})
                 for p_ in row["players"]:
                     p_["lines"] = {k: v for k, v in market_lines.get(gid, {}).get(p_["pid"], {}).items() if k in p_["dists"]}
+                pmap_ = {p_["pid"]: p_ for p_ in row["players"]}
+
+                def _line(pid, stat, pmap_=pmap_):          # línea de mercado (o la de tu archivo si no hay)
+                    p_ = pmap_.get(pid) or {}
+                    a = (p_.get("anchor") or {}).get(stat)
+                    return a if a is not None else ((p_.get("lines") or {}).get(stat) or {}).get("line")
+                row["recs"] = TR.build([p_ for p_ in row["players"] if p_["p_active"] >= 0.4], _line, pg, dvp, {home: away, away: home}, gidx)
                 keys, mat, meta_cols = EX.sim_matrix(sim, ph, pa, CFG.N_SIMS_STORED if args.sims is None else min(CFG.N_SIMS_STORED, args.sims))
                 SIMS_DIR = WEB_DATA / "sims"
                 SIMS_DIR.mkdir(parents=True, exist_ok=True)
@@ -373,7 +382,7 @@ def write_outputs(state: dict, res: dict):
                            | {"model": {k: G["model"][k] for k in ("mu_margin", "mu_total", "p_home", "pts_home", "pts_away")},
                               "market": {k: G["market"][k] for k in ("spread_home", "total", "ml_home", "ml_away", "p_home_novig")},
                               "confidence": G["confidence"]["score"], "weather": G["weather"], "roof": G["venue"]["roof"],
-                              "best_tier": _best_tier(G["picks"]), "n_players": len(G["players"]),
+                              "best_tier": _best_tier(G["picks"]), "n_players": len(G["players"]), "n_recs": len(G["recs"]), "recs": G["recs"],
                               "injuries_key": G.get("injuries_key", [])[:3]})
         EX.write_json({"season": w["season"], "week": w["week"], "prelim": w["prelim"], "games": summary}, WEB_DATA / f"week_{w['season']}_{w['week']}.json")
         weeks_idx.append({"season": w["season"], "week": w["week"], "prelim": w["prelim"], "n_games": len(summary),
@@ -407,7 +416,7 @@ def write_outputs(state: dict, res: dict):
                              "uso_mensual": usage, "presupuesto": CFG.ODDS_MONTHLY_BUDGET}},
         "notas_datos": res["live_notes"] + _gaps(),
         "weights_prop": RK.WEIGHTS_PROP, "weights_game": RK.WEIGHTS_GAME, "component_help": RK.COMPONENT_HELP,
-        "error_margin": RK.MODEL_ERROR_MARGIN, "stat_labels": RK.LABEL_STAT, "market_cal": RC.load_market(),
+        "error_margin": RK.MODEL_ERROR_MARGIN, "stat_labels": RK.LABEL_STAT, "market_cal": RC.load_market(), "trends_backtest": TB.load(),
         "selfcheck": _selfcheck(),
         "excel": f"data/export/zona_edge_semana_{cur[0]['week']}.xlsx" if cur else None,
     }, WEB_DATA / "meta.json")

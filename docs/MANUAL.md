@@ -43,13 +43,11 @@ Si algo falla verás una ❌ en *Actions* (y la app mostrará un aviso naranja c
 
 | Pantalla | Qué hace |
 |---|---|
-| **Inicio** | Todos los partidos de la semana (selector arriba), probabilidad del modelo vs. mercado sin vig, clima, bajas clave, alertas, titulares. |
-| **Partido** (toca uno) | *Resumen:* marcador medio, margen, total, distribuciones, Confidence Score. *Mercados:* ML/spread/total con prob., EV, cuota justa, semáforo y clasificación; calculadora con **tu** línea. *Jugadores:* proyección de cada uno; escribe la línea y la cuota de tu casa. *Análisis:* argumentos, qué mueve el margen, matchups, lo que concede cada defensa, tendencias ATS/O‑U, titulares. *Escenarios.* |
-| **Props** | Todas las estadísticas de todos los jugadores; escribe línea → prob. de más/menos, EV y clasificación. Toca el nombre para la gráfica de distribución, últimos partidos y desglose de confianza. |
-| **Picks** | Tabla ordenable y filtrable (mercado, clasificación, confianza, prob., EV). Incluye los props con las líneas que escribiste. Botón para descargar el **Excel** de la semana. |
+| **Partidos** | Los partidos de la semana: en juego y próximos arriba, resultados abajo. **Los marcadores se actualizan solos** (se leen del marcador público de ESPN cada ~20 s mientras hay partidos y se ven al terminar). Cada tarjeta indica el favorito del modelo y cuántos props recomendados hay; al terminar, si el modelo acertó al ganador. |
+| **Partido** (toca uno) | *⭐ Props recomendados* (jugadores cuyo hit rate y matchup coinciden, con el motivo), *Partido* (favorito, marcador y total esperados, bajas, argumentos) y *Más detalle* (resumen avanzado, mercados y EV, todos los jugadores, análisis, escenarios). |
+| **Props** | Los props recomendados de toda la semana, agrupados por partido; filtra por Más/Menos. Incluye cuánto han acertado de verdad en 2026 (ver `docs/METODOLOGIA.md`). |
+| **Más** | Todas las proyecciones (escribe tu línea y momio para ver EV), Picks con EV, Escenarios, Rendimiento del modelo y Guía. |
 | **Parlay** | Agrega selecciones desde cualquier pantalla (“＋ Parlay”). Calcula probabilidad **conjunta** (simulaciones; correlación dentro del mismo partido), pierna más débil y “¿y si quito una?”. Compara contra la cuota total que te ofrezca la casa (útil para SGP). |
-| **Escenarios** | “¿Y si juega/no juega X?” (redistribución de volumen) y ajustes manuales de margen/total con probabilidades al instante. |
-| **Rendimiento** | Backtest honesto (modelo vs. mercado, ROI histórico por umbral de EV, calibración, props) y tu **registro real** (ledger) con ROI, acierto, drawdown. |
 | **Guía** | Metodología, pesos del Confidence Score, limitaciones y fuentes con fecha/hora de la última actualización. |
 
 ### Cómo leer un pick

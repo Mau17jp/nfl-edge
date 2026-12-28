@@ -179,3 +179,27 @@ details.acc > div{padding:0 0 12px}
 #ppT .ou{font-size:12px;white-space:nowrap;margin:2px 0 8px}
 #ppT .ou span{display:block}
 @media (max-width:520px){#ppT input[data-f="line"]{width:62px!important}#ppT input[data-f="over"],#ppT input[data-f="under"]{width:64px!important}}
+
+/* ---- marcadores en vivo */
+.score{display:block;font-size:24px;font-weight:800;color:var(--text);letter-spacing:-.02em}
+.score i{font-style:normal;color:var(--mut)} .score i.w{color:var(--text)}
+.livetag{display:block;color:var(--red);font-weight:700;font-size:11px;margin-top:2px;line-height:1.3}
+.pulse{display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:var(--red);animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,92,108,.6)}70%{box-shadow:0 0 0 7px rgba(255,92,108,0)}100%{box-shadow:0 0 0 0 rgba(255,92,108,0)}}
+.finaltag{display:block;font-size:11px;color:var(--mut);font-weight:650;text-transform:uppercase;letter-spacing:.04em}
+.gcard.is-live{border-color:rgba(255,92,108,.5)}
+[hidden]{display:none !important}
+
+/* ---- props recomendados */
+.rec{background:var(--card);border:1px solid var(--line2);border-left:4px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.rec.o{border-left-color:var(--green)} .rec.u{border-left-color:var(--blue)}
+.rec-main{margin-top:6px;font-size:14px}
+.pill{font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:99px;letter-spacing:.02em;white-space:nowrap}
+.pill.o{background:rgba(46,212,122,.14);color:var(--green)} .pill.u{background:rgba(90,169,255,.14);color:var(--blue)}
+.why{margin:8px 0 4px;padding:0;list-style:none;font-size:13px;color:#C7D2E0}
+.why li{position:relative;padding-left:20px;margin-top:5px}
+.why li::before{content:"✔";position:absolute;left:0;color:var(--volt);font-size:12px}
+a.more{color:var(--text)}
+.rec-item{margin-top:12px;padding-top:10px;border-top:1px solid var(--line2)}
+.rec-item:first-of-type{border-top:0;margin-top:6px;padding-top:0}
+.rec.o,.rec.u{border-left-width:4px}
