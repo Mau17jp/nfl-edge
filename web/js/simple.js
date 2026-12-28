@@ -63,44 +63,50 @@ export async function home(S, el) {
 }
 
 // ======================================================================= PROPS RECOMENDADOS (tarjetas)
-function whyList(r) {
-  const over = r.side === "over", soft = r.ratio > 1;
-  const pc = Math.round(Math.abs(r.ratio - 1) * 100);
-  return [
-    `${over ? "Superó" : "Se quedó por debajo de"} la línea de <b>${r.line}</b> en <b>${r.hits} de sus últimos ${r.n}</b> partidos.`,
-    `${esc(r.opp)} concede <b>${pc}% ${soft ? "más" : "menos"}</b> ${GROUP[r.group]} que el promedio de la liga (puesto #${r.rank} de ${r.n_teams}: ${soft ? "de las defensas más flojas" : "de las defensas más duras"}).`,
-  ];
+const TYPES = [["all", "Todas las apuestas"], ["pass_yds", "Yardas por pase"], ["rush_yds", "Yardas por tierra"], ["rush_att", "Acarreos"], ["rec", "Recepciones"], ["rec_yds", "Yardas por recepción"]];
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const pcls = x => (x >= 0.7 ? "g" : x < 0.5 ? "w" : "");
+const srow = (icon, text, right, cls = "") => `<div class="tr-stat"><span class="ic">${icon}</span><span class="sp">${text}</span><b class="${cls}">${right}</b></div>`;
+const hitRow = (icon, text, h, n) => srow(icon, text, `${Math.round((h / n) * 100)}%`, pcls(h / n));
+
+function feedRow(r, g) {
+  const over = r.side === "over", soft = r.ratio > 1, pc = Math.round(Math.abs(r.ratio - 1) * 100);
+  const away = r.team !== g.home;
+  const rows = [hitRow("⚡", `Acertó en ${r.hits} de sus últimos ${plural(r.n, "partido")}`, r.hits, r.n)];
+  if (r.vs_opp) rows.push(hitRow("🛡", `Acertó en ${r.vs_opp.hits} de sus últimos ${plural(r.vs_opp.n, "partido")} vs ${esc(r.opp)}`, r.vs_opp.hits, r.vs_opp.n));
+  if (r.venue) rows.push(hitRow("📍", `Acertó en ${r.venue.hits} de sus últimos ${plural(r.venue.n, "partido")} ${r.venue.home ? "en casa" : "como visitante"}`, r.venue.hits, r.venue.n));
+  rows.push(srow("🎯", `${esc(r.opp)} concede <b>${pc}% ${soft ? "más" : "menos"}</b> ${GROUP[r.group]} que el promedio`, `#${r.rank}/${r.n_teams}`, soft === over ? "g" : "w"));
+  return `<div class="trow" data-gid="${g.id}" data-pid="${r.pid}" data-stat="${r.stat}">
+    <div class="tr-top">${U.teamBadge(r.team, 38)}
+      <div class="sp"><div><b>${esc(r.name)}</b> <span class="mut">${away ? "@" : "vs"} ${esc(r.opp)}</span></div>
+        <div class="tr-line"><span class="${over ? "green" : "blue"}">${over ? "Más" : "Menos"} de ${r.line}</span> ${ASK[r.stat].toLowerCase()}</div></div>
+      <div class="tr-right"><span class="pill ${over ? "o" : "u"}">${over ? "MÁS ▲" : "MENOS ▼"}</span><button class="addbtn" data-leg aria-label="Agregar al parlay">＋</button></div></div>
+    ${r.p_active != null && r.p_active < 0.9 ? `<div class="xs orange" style="padding:0 0 4px 48px">⚠ Participación dudosa (${Math.round(r.p_active * 100)}% de jugar)</div>` : ""}
+    ${rows.join("")}</div>`;
 }
-// Una tarjeta por jugador: agrupa todas sus señales (p. ej. yardas y acarreos) para no repetir.
-function groupByPlayer(recs) {
-  const m = new Map();
-  recs.forEach(r => { if (!m.has(r.pid)) m.set(r.pid, []); m.get(r.pid).push(r); });
-  return [...m.values()];
-}
-function recCard(rs, g) {
-  const r0 = rs[0], low = r0.p_active != null && r0.p_active < 0.9;
-  return `<div class="rec ${rs.every(r => r.side === "over") ? "o" : rs.every(r => r.side === "under") ? "u" : ""}" data-pid="${r0.pid}" data-gid="${g.id}">
-    <div class="row"><div class="sp"><span class="pos">${esc(r0.pos)}</span><b>${esc(r0.name)}</b> <span class="xs mut">${esc(r0.team)} ${r0.team === g.home ? "vs " + esc(g.away) : "@ " + esc(g.home)}</span></div></div>
-    ${low ? `<div class="xs orange mt-s">⚠ Su participación es dudosa (${Math.round(r0.p_active * 100)}% de jugar).</div>` : ""}
-    ${rs.map(r => { const over = r.side === "over"; return `<div class="rec-item" data-stat="${r.stat}">
-      <div class="row"><div class="sp rec-main"><b>${ASK[r.stat]}</b> · línea ${r.line} <span class="xs mut">(DraftKings)</span></div><span class="pill ${over ? "o" : "u"}">${over ? "MÁS ▲" : "MENOS ▼"}</span></div>
-      <ul class="why">${whyList(r).map(t => `<li>${t}</li>`).join("")}</ul>
-      <button class="btn sm primary" data-leg>＋ Parlay</button></div>`; }).join("")}
-    <div class="mt-s"><button class="btn sm" data-detail>Ver sus últimos partidos</button></div></div>`;
-}
-function bindRecs(S, root, gamesById) {
-  $$(".rec", root).forEach(c => {
-    const g = gamesById[c.dataset.gid], mine = (g.recs || []).filter(x => x.pid === c.dataset.pid);
-    $$(".rec-item", c).forEach(it => {
-      const r = mine.find(x => x.stat === it.dataset.stat);
-      $("[data-leg]", it).onclick = () => V.addLeg({ gid: g.id, matchup: `${g.away} @ ${g.home}`, type: "prop", pid: r.pid, stat: r.stat, side: r.side, line: r.line, odds: 1.909,
-        label: `${r.name} ${r.side === "over" ? "Más" : "Menos"} ${r.line} ${U.STAT_SHORT[r.stat]}` });
+
+// Lista de recomendaciones con filtros. `games`: partidos con su campo recs. `st`: filtros guardados.
+function feed(S, el, games, st, showGame) {
+  const sel = (f, opts, val) => `<select data-f="${f}">${opts.map(([k, l]) => `<option value="${k}" ${k === val ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  el.innerHTML = `<div class="filters">${sel("stat", TYPES, st.stat)}${showGame ? sel("game", [["all", "Todos los partidos"], ...games.map(g => [g.id, `${g.away} @ ${g.home}`])], st.game) : ""}${sel("side", [["all", "Más + Menos"], ["over", "Solo Más ▲"], ["under", "Solo Menos ▼"]], st.side)}</div>
+  <div id="fCount" class="xs mut mt-s"></div><div id="fList" class="tfeed mt-s"></div>`;
+  const gm = Object.fromEntries(games.map(g => [g.id, g]));
+  const draw = () => {
+    const rows = [];
+    games.forEach(g => { if (!isPre(g) || (st.game && st.game !== "all" && g.id !== st.game)) return;
+      (g.recs || []).forEach(r => { if ((st.stat === "all" || r.stat === st.stat) && (st.side === "all" || r.side === st.side)) rows.push({ r, g }); }); });
+    rows.sort((a, b) => b.r.hit_rate - a.r.hit_rate || Math.abs(b.r.ratio - 1) - Math.abs(a.r.ratio - 1));
+    $("#fCount", el).textContent = rows.length ? `${rows.length} recomendaci${rows.length === 1 ? "ón" : "ones"}` : "";
+    $("#fList", el).innerHTML = rows.slice(0, 150).map(({ r, g }) => feedRow(r, g)).join("") || `<div class="card">${V.emptyState("Sin recomendaciones con estos filtros", "Prueba con otra apuesta o con «Todos los partidos». Los partidos que ya empezaron no se muestran.")}</div>`;
+    $$(".trow", $("#fList", el)).forEach(row => {
+      const g = gm[row.dataset.gid], r = (g.recs || []).find(x => x.pid === row.dataset.pid && x.stat === row.dataset.stat);
+      $("[data-leg]", row).onclick = e => { e.stopPropagation(); V.addLeg({ gid: g.id, matchup: `${g.away} @ ${g.home}`, type: "prop", pid: r.pid, stat: r.stat, side: r.side, line: r.line, odds: 1.909,
+        label: `${r.name} ${r.side === "over" ? "Más" : "Menos"} ${r.line} ${U.STAT_SHORT[r.stat]}` }); };
+      row.onclick = async () => { const full = await getJSON(`data/games/${g.id}.json`), p = full.players.find(x => x.pid === r.pid); if (p && p.dists[r.stat]) V.propSheet(S, full, p, r.stat, r.side); };
     });
-    $("[data-detail]", c).onclick = async () => {
-      const r = mine[0], full = await getJSON(`data/games/${g.id}.json`), p = full.players.find(x => x.pid === r.pid);
-      if (p && p.dists[r.stat]) V.propSheet(S, full, p, r.stat, r.side);
-    };
-  });
+  };
+  $$("select", el).forEach(x => x.onchange = () => { st[x.dataset.f] = x.value; draw(); });
+  draw();
 }
 const noRecs = (g) => {
   const st = Live.state(g).state;
@@ -110,12 +116,10 @@ const noRecs = (g) => {
 };
 
 function recsTab(S, el, g, full) {
-  const recs = (full.recs || []);
   if (!isPre(g)) { el.innerHTML = `<div class="card">${V.emptyState("Sin recomendaciones", noRecs(g))}</div>`; return; }
-  const gm = { [g.id]: full };
-  el.innerHTML = `<div class="note mb"><b>Cómo se eligen.</b> Solo aparece un jugador cuando <b>sus últimos 8 partidos</b> y <b>el rival</b> apuntan al mismo lado. No se miran cuotas.<div class="xs mt-s">${honestyShort(S.meta)}</div></div>
-  ${recs.length ? `<div class="stack" id="recList">${groupByPlayer(recs).slice(0, 8).map(rs => recCard(rs, full)).join("")}</div>` : `<div class="card">${V.emptyState("Sin recomendaciones claras", noRecs(g))}</div>`}`;
-  bindRecs(S, el, gm);
+  if (!(full.recs || []).length) { el.innerHTML = `<div class="card">${V.emptyState("Sin recomendaciones claras", noRecs(g))}</div>`; return; }
+  el.innerHTML = `<div class="note mb"><b>Cómo se eligen.</b> Solo aparece un jugador cuando <b>sus últimos partidos</b> y <b>el rival</b> apuntan al mismo lado. No se miran cuotas. <div class="xs mt-s">${honestyShort(S.meta)}</div></div><div id="fBox"></div>`;
+  feed(S, $("#fBox", el), [full], S.rg || (S.rg = { stat: "all", side: "all" }), false);
 }
 
 function summaryTab(S, el, g) {
@@ -173,30 +177,15 @@ export async function game(S, el, gid) {
 // ======================================================================= PROPS RECOMENDADOS (semana)
 export async function props(S, el) {
   const games = S.wk.games;
-  const st = S.rf || (S.rf = { side: "all", game: "all" });
-  const withRecs = games.filter(g => (g.recs || []).length);
-  el.innerHTML = `<div class="hero"><h1>Props recomendados</h1><div class="mut sm">Jugadores cuyo <b>hit rate</b> y <b>matchup</b> apuntan al mismo lado. No dependen de cuotas.</div></div>
+  const st = S.rf || (S.rf = { stat: "all", side: "all", game: "all" });
+  el.innerHTML = `<div class="hero"><h1>Tendencias</h1><div class="mut sm">Props de jugadores cuyo <b>hit rate</b> y <b>matchup</b> apuntan al mismo lado. No dependen de cuotas.</div></div>
   <div class="note warn mb"><b>Sé realista.</b> ${honestyShort(S.meta) || "Aún no hay medición."}
     <details class="mt-s"><summary class="xs" style="cursor:pointer">Ver detalle de la medición</summary>${trendsDetail(S.meta.trends_backtest)}</details></div>
-  <div class="card"><div class="row wrap"><div class="seg" id="rSide">${[["all", "Todos"], ["over", "Más ▲"], ["under", "Menos ▼"]].map(([k, l]) => `<button data-v="${k}" class="${st.side === k ? "on" : ""}">${l}</button>`).join("")}</div>
-    <select id="rGame" style="max-width:190px"><option value="all">Todos los partidos</option>${games.map(g => `<option value="${g.id}" ${st.game === g.id ? "selected" : ""}>${g.away} @ ${g.home}</option>`).join("")}</select></div></div>
-  <div id="rList" class="mt"></div>`;
-  const draw = () => {
-    const gm = Object.fromEntries(games.map(g => [g.id, g]));
-    const html = games.filter(g => (st.game === "all" || g.id === st.game) && isPre(g)).map(g => {
-      const rs = (g.recs || []).filter(r => st.side === "all" || r.side === st.side);
-      if (!rs.length) return "";
-      return `<div class="sec-title"><h2>${esc(g.away)} @ ${esc(g.home)}</h2><span class="sm mut">${esc(koText(g))}</span></div><div class="stack">${groupByPlayer(rs).slice(0, 8).map(x => recCard(x, g)).join("")}</div>`;
-    }).join("");
-    $("#rList", el).innerHTML = html || `<div class="card">${V.emptyState("Sin recomendaciones ahora", withRecs.length ? "Cambia el filtro o espera: los partidos que ya empezaron no se muestran." : "Las líneas de jugadores se publican unos días antes de cada partido.")}</div>`;
-    bindRecs(S, $("#rList", el), gm);
-  };
-  $("#rSide", el).onclick = e => { const b = e.target.closest("button"); if (b) { st.side = b.dataset.v; $$("#rSide button", el).forEach(x => x.classList.toggle("on", x === b)); draw(); } };
-  $("#rGame", el).onchange = e => { st.game = e.target.value; draw(); };
-  draw();
+  <div id="fBox"></div>`;
+  feed(S, $("#fBox", el), games, st, true);
   const sig = () => games.map(g => Live.state(g).state).join();
   let was = sig();
-  S._unsub = Live.onUpdate(() => { if (sig() !== was) { was = sig(); draw(); } });
+  S._unsub = Live.onUpdate(() => { if (sig() !== was) { was = sig(); feed(S, $("#fBox", el), games, st, true); } });
 }
 function trendsDetail(t) {
   if (!t) return "";

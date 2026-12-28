@@ -203,3 +203,20 @@ a.more{color:var(--text)}
 .rec-item{margin-top:12px;padding-top:10px;border-top:1px solid var(--line2)}
 .rec-item:first-of-type{border-top:0;margin-top:6px;padding-top:0}
 .rec.o,.rec.u{border-left-width:4px}
+
+/* ---- lista tipo "Tendencias" */
+.filters{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin:0 -14px;padding-left:14px;padding-right:14px;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.filters select{flex:0 0 auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px;color:var(--text)}
+.tfeed{margin:0 -14px}
+.trow{padding:14px 14px 10px;border-bottom:1px solid var(--line2);cursor:pointer}
+.trow:active{background:var(--bg2)}
+.tr-top{display:flex;gap:12px;align-items:center;margin-bottom:8px}
+.tr-line{font-size:16px;margin-top:2px}
+.tr-line span{font-weight:700}
+.tr-right{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.addbtn{border:1px solid var(--line);background:var(--card2);color:var(--volt);width:30px;height:26px;border-radius:8px;font-size:16px;line-height:1;cursor:pointer}
+.tr-stat{display:flex;align-items:flex-start;gap:10px;padding:5px 0;font-size:13.5px;color:#C7D2E0}
+.tr-stat .ic{width:20px;text-align:center;flex:0 0 20px;filter:grayscale(.4)}
+.tr-stat b{font-weight:700;color:var(--text);white-space:nowrap}
+.tr-stat b.g{color:var(--green)} .tr-stat b.w{color:var(--orange)}

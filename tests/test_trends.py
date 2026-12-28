@@ -25,11 +25,13 @@ def test_group_and_minimum_lines():
 
 
 def test_build_uses_only_games_before_the_current_one():
-    pg = pd.DataFrame({"pid": ["a"] * 9, "gidx": list(range(1, 10)), "recyds": [80, 90, 70, 85, 95, 60, 75, 88, 5]})
+    pg = pd.DataFrame({"pid": ["a"] * 9, "gidx": list(range(1, 10)), "recyds": [80, 90, 70, 85, 95, 60, 75, 88, 5],
+                       "opp": ["DAL", "NYG"] * 4 + ["DAL"], "home": [True, False] * 4 + [True]})
     dvp = {"DAL": {"WR": {"allowed": 150.0, "league": 120.0, "rank": 3, "n": 32}}}
     pl = [{"pid": "a", "name": "A", "pos": "WR", "team": "PHI", "p_active": 1.0}]
-    out = TR.build(pl, lambda pid, stat: 50.5 if stat == "rec_yds" else None, pg, dvp, {"PHI": "DAL"}, gidx_now=9)   # el partido 9 (5 yds) es el actual
+    out = TR.build(pl, lambda pid, stat: 50.5 if stat == "rec_yds" else None, pg, dvp, {"PHI": "DAL"}, gidx_now=9, home_of={"PHI": True})   # el partido 9 (5 yds) es el actual
     assert len(out) == 1 and out[0]["side"] == "over" and out[0]["hits"] == 8 and out[0]["n"] == 8
+    assert out[0]["vs_opp"] == {"hits": 4, "n": 4} and out[0]["venue"]["home"] is True
 
 
 def test_wilson_interval_contains_rate():

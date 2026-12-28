@@ -317,7 +317,7 @@ def build_all(state: dict, args) -> dict:
                     p_ = pmap_.get(pid) or {}
                     a = (p_.get("anchor") or {}).get(stat)
                     return a if a is not None else ((p_.get("lines") or {}).get(stat) or {}).get("line")
-                row["recs"] = TR.build([p_ for p_ in row["players"] if p_["p_active"] >= 0.4], _line, pg, dvp, {home: away, away: home}, gidx)
+                row["recs"] = TR.build([p_ for p_ in row["players"] if p_["p_active"] >= 0.4], _line, pg, dvp, {home: away, away: home}, gidx, {home: True, away: False})
                 keys, mat, meta_cols = EX.sim_matrix(sim, ph, pa, CFG.N_SIMS_STORED if args.sims is None else min(CFG.N_SIMS_STORED, args.sims))
                 SIMS_DIR = WEB_DATA / "sims"
                 SIMS_DIR.mkdir(parents=True, exist_ok=True)

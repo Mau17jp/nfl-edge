@@ -46,6 +46,13 @@ def hit_rate(values, line: float) -> tuple[float | None, int, int]:
     return (over / n if n >= MIN_GAMES else None), over, n
 
 
+def side_hits(values, line: float, side: str) -> tuple[int, int]:
+    """(partidos en que se habría cumplido `side`, partidos válidos sin empate)."""
+    v = [float(x) for x in values if pd.notna(x)]
+    over, under = sum(x > line for x in v), sum(x < line for x in v)
+    return (over if side == "over" else under), over + under
+
+
 def matchup(dvp: dict, opp: str, pos: str, stat: str) -> dict | None:
     g = group_for(pos, stat)
     d = (dvp.get(opp) or {}).get(g) if g else None
@@ -70,7 +77,7 @@ def recommend(h: float | None, ratio: float | None) -> tuple[str | None, str | N
     return None, None
 
 
-def build(players: list[dict], lines_of, pg: pd.DataFrame, dvp: dict, opp_of: dict, gidx_now: int) -> list[dict]:
+def build(players: list[dict], lines_of, pg: pd.DataFrame, dvp: dict, opp_of: dict, gidx_now: int, home_of: dict | None = None) -> list[dict]:
     """Recomendaciones de un partido. `lines_of(pid, stat)` → línea o None; `opp_of[team]` → rival."""
     out = []
     for p in players:
@@ -87,9 +94,14 @@ def build(players: list[dict], lines_of, pg: pd.DataFrame, dvp: dict, opp_of: di
             if side is None:
                 continue
             hits = over if side == "over" else n - over
+            hv, nv = side_hits(hist[hist["opp"] == opp_of.get(p["team"])][col].tail(5), line, side)      # historial contra este rival
+            at_home = (home_of or {}).get(p["team"])
+            vh, nh = (side_hits(hist[hist["home"] == bool(at_home)][col].tail(N_GAMES), line, side) if at_home is not None else (0, 0))
             out.append({"pid": p["pid"], "name": p["name"], "pos": p["pos"], "team": p["team"], "opp": opp_of.get(p["team"]), "stat": stat,
                         "line": line, "side": side, "strength": strength, "hits": hits, "n": n, "hit_rate": round(hits / n, 3),
                         "ratio": round(m["ratio"], 3), "rank": m["rank"], "n_teams": m["n_teams"], "group": m["group"],
-                        "p_active": p.get("p_active")})
+                        "p_active": p.get("p_active"),
+                        "vs_opp": {"hits": hv, "n": nv} if nv else None,
+                        "venue": {"hits": vh, "n": nh, "home": bool(at_home)} if nh else None})
     out.sort(key=lambda r: (-(r["hit_rate"] - 0.5) * 2 - abs(r["ratio"] - 1) * 2))
     return out
