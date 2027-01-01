@@ -4,40 +4,40 @@
   4,
   16
  ],
- "lines_evaluated": 4305,
- "base_over": 0.4722,
- "updated": "2026-12-28",
+ "lines_evaluated": 4357,
+ "base_over": 0.4707,
+ "updated": "2027-01-01",
  "rule": "hit rate (últimos 8) y matchup de la defensa coinciden",
  "picks": {
-  "n": 837,
-  "hit": 0.5269,
+  "n": 846,
+  "hit": 0.526,
   "ci95": [
-   0.493,
-   0.5605
+   0.4923,
+   0.5595
   ]
  },
  "over": {
-  "n": 292,
-  "hit": 0.4795,
-  "base": 0.4722
+  "n": 294,
+  "hit": 0.4762,
+  "base": 0.4707
  },
  "under": {
-  "n": 545,
-  "hit": 0.5523,
-  "base": 0.5278
+  "n": 552,
+  "hit": 0.5525,
+  "base": 0.5293
  },
  "halves": {
   "first": 0.549,
-  "second": 0.4924
+  "second": 0.4911
  },
  "hit_rate_only": {
-  "n": 4194,
-  "over_when_high": 0.4891,
-  "over_when_low": 0.4663
+  "n": 4246,
+  "over_when_high": 0.4861,
+  "over_when_low": 0.4653
  },
  "matchup_only": {
-  "n": 4305,
-  "over_when_soft_defense": 0.4705,
-  "over_when_tough_defense": 0.4685
+  "n": 4357,
+  "over_when_soft_defense": 0.4693,
+  "over_when_tough_defense": 0.4666
  }
 }
